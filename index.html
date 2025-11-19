@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>2Dステージ ライティング プロトタイプ</title>
+    <meta charset="utf-8">
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #333; }
+        #info {
+            position: absolute;
+            top: 10px;
+            width: 100%;
+            text-align: center;
+            color: white;
+            font-family: sans-serif;
+            z-index: 10;
+        }
+        #file-controls {
+            position: absolute;
+            top: 50px;
+            left: 10px;
+            z-index: 10;
+        }
+        #standeeFile {
+            padding: 5px;
+            background: rgba(0,0,0,0.5);
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div id="info">
+        光源を動かすには <strong>マウス</strong> を使ってください。<br>
+        ファイルを選択して、<strong>立ち絵の影</strong>が床に落ちるのを確認しましょう。
+    </div>
+    
+    <div id="file-controls">
+        <input type="file" id="standeeFile" accept="image/png, image/jpeg">
+    </div>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // シーン、カメラ、レンダラーのセットアップ
+        let scene, camera, renderer;
+        let standee, plane; // 立ち絵と床
+        let light; // 光源
+
+        function init() {
+            // --- 1. 基本設定 ---
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xAAAAAA); // 背景色
+            
+            // カメラ
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 3, 5);
+            camera.lookAt(0, 0, 0);
+
+            // レンダラー (影を有効化)
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true; // 影の有効化
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap; // 影のタイプ
+            document.body.appendChild(renderer.domElement);
+
+            // --- 2. Live2D立ち絵（プレースホルダー）の配置 ---
+            // プレースホルダーのテクスチャを透明に設定（ファイルがロードされるまで）
+            const standeeTexture = new THREE.Texture(); 
+            
+            const standeeGeometry = new THREE.PlaneGeometry(3, 4); // 縦長の板 (アスペクト比は後で調整可能)
+            const standeeMaterial = new THREE.MeshStandardMaterial({
+                map: standeeTexture,
+                transparent: true, // 透過PNGを使うための設定
+                side: THREE.DoubleSide
+            });
+            standee = new THREE.Mesh(standeeGeometry, standeeMaterial);
+            standee.position.y = 2.0; // 地面から浮かせる
+            standee.rotation.y = Math.PI; // カメラに向ける
+            
+            standee.castShadow = true; // 影を落とす設定
+            standee.receiveShadow = false; // 影は受けない設定
+            scene.add(standee);
+
+            // --- 3. ステージ床の配置 ---
+            const planeGeometry = new THREE.PlaneGeometry(10, 10);
+            const planeMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x666666, 
+                side: THREE.DoubleSide 
+            });
+            plane = new THREE.Mesh(planeGeometry, planeMaterial);
+            plane.rotation.x = -Math.PI / 2; // X軸を中心に90度回転させて床にする
+            plane.position.y = 0;
+            
+            plane.receiveShadow = true; // 影を受ける設定
+            scene.add(plane);
+
+            // --- 4. 光源（スポットライト）の設定 ---
+            light = new THREE.SpotLight(0xffffff, 1.5);
+            light.position.set(2, 5, 2); 
+            light.castShadow = true; // 影を生成するライト
+            
+            // 影の設定の調整 (影の解像度と範囲)
+            light.shadow.mapSize.width = 1024;
+            light.shadow.mapSize.height = 1024;
+            light.shadow.camera.near = 0.5;
+            light.shadow.camera.far = 10;
+            
+            scene.add(light);
+            
+            // 環境光 (全体の明るさを確保)
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.5); 
+            scene.add(ambientLight);
+
+            // --- 5. イベントリスナー ---
+            window.addEventListener('resize', onWindowResize, false);
+            document.addEventListener('mousemove', onMouseMove, false);
+            
+            // ファイル読み込みのロジック
+            const fileInput = document.getElementById('standeeFile');
+            fileInput.addEventListener('change', handleFileSelect, false);
+        }
+
+        // マウス位置でライトを動かす処理
+        function onMouseMove(event) {
+            const x = (event.clientX / window.innerWidth) * 2 - 1;
+            const y = -(event.clientY / window.innerHeight) * 2 + 1;
+            
+            // ライトの位置を更新 (マウスの動きに合わせてXとY座標を変更)
+            light.position.x = x * 5;
+            light.position.y = 5 - y * 3;
+            light.lookAt(standee.position); // 常に立ち絵を見るようにする
+        }
+
+        // ウィンドウリサイズ対応
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // 立ち絵をファイルから読み込む関数
+        function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (!file) {
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                // DataURLとして読み込んだ画像をテクスチャとして使用
+                const newTexture = new THREE.TextureLoader().load(e.target.result, (texture) => {
+                    // 画像ロード完了後、アスペクト比をメッシュに反映する（よりリアルに）
+                    const aspect = texture.image.width / texture.image.height;
+                    const height = 4; // 基準の高さ
+                    const width = height * aspect;
+                    standee.geometry.dispose(); // 古いジオメトリを破棄
+                    standee.geometry = new THREE.PlaneGeometry(width, height);
+                });
+
+                // 立ち絵メッシュのテクスチャを新しい画像に置き換える
+                standee.material.map = newTexture;
+                standee.material.needsUpdate = true;
+                
+                // 読み込みが完了したら、影が落ちるように設定を再確認
+                standee.castShadow = true; 
+            };
+
+            // ファイルをData URLとして読み込む
+            reader.readAsDataURL(file);
+        }
+
+
+        // --- アニメーションループ ---
+        function animate() {
+            requestAnimationFrame(animate);
+            renderer.render(scene, camera);
+        }
+
+        init();
+        animate();
+    </script>
+</body>
+</html>
