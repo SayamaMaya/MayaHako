@@ -3,528 +3,260 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ゆめかわ3Dステージビューア (v4.0 プリセット＆フィルター)</title>
-    
-    <!-- Google Fonts: 丸文字フォント -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
-
+    <title>3D立ち絵スタジオ_CameraWork</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <!-- EffectComposerと必要なパスをインポート (Post-Processing用) -->
-    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
-    
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        'rounded': ['"M PLUS Rounded 1c"', 'sans-serif'],
-                    },
-                    colors: {
-                        'yume-pink': '#ffb7ce',
-                        'yume-pink-light': '#ffe6ee',
-                        'yume-purple': '#dcd0ff',
-                        'yume-purple-light': '#f2ebff',
-                        'yume-blue': '#a7e4e8',
-                        'yume-blue-light': '#e0fbfc',
-                        'yume-yellow': '#fff5b8',
-                        'yume-text': '#6d5d6e',
-                    },
-                    boxShadow: {
-                        'soft-pink': '0 4px 20px -2px rgba(255, 183, 206, 0.5)',
-                        'soft-purple': '0 4px 20px -2px rgba(220, 208, 255, 0.5)',
-                        'glass': '0 8px 32px 0 rgba(31, 38, 135, 0.07)',
-                    }
-                }
-            }
-        }
-    </script>
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght+400;700;800&display=swap" rel="stylesheet">
 
     <style>
-        body {
-            font-family: "M PLUS Rounded 1c", sans-serif;
-            background-color: #ffffff;
-            color: #6d5d6e;
-            height: 100vh;
-            width: 100vw;
-            overflow: hidden;
-        }
+        body { font-family: "M PLUS Rounded 1c", sans-serif; background-color: #ffffff; color: #6d5d6e; height: 100vh; width: 100vw; overflow: hidden; margin: 0; overscroll-behavior: none; }
+        #app-container { display: flex; flex-direction: column; height: 100%; position: relative; }
+        #canvas-wrapper { position: relative; flex-grow: 1; width: 100%; height: 100%; overflow: hidden; z-index: 0; background-color: #f0f4f8; touch-action: none; }
+        canvas { display: block; width: 100%; height: 100%; outline: none; }
+        #effect-overlay-color { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: overlay; opacity: 0; z-index: 5; }
+        #effect-overlay-noise { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; z-index: 6; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='1'/%3E%3C/svg%3E"); }
+        .panning-cursor { cursor: grab; }
+        .panning-cursor:active { cursor: grabbing; }
 
-        #app-container {
-            display: flex;
-            flex-direction: column;
-            height: 100%; 
-            position: relative; 
-        }
-
-        #canvas-container {
-            position: relative;
-            flex-grow: 1; 
-            background-color: transparent; 
-            z-index: 0;
-            overflow: hidden;
-        }
+        #controls-panel { transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.4s ease; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); background: rgba(255, 255, 255, 0.85); border-bottom: 1px solid rgba(255, 255, 255, 0.8); max-height: 50vh; overflow-y: auto; -webkit-overflow-scrolling: touch; position: absolute; top: 0; left: 0; right: 0; z-index: 40; touch-action: auto; }
+        #controls-panel.panel-hidden { transform: translateY(-110%); opacity: 0; pointer-events: none; }
         
-        canvas {
-            display: block;
-            width: 100%;
-            height: 100%; 
-            outline: none;
-        }
+        .custom-scrollbar::-webkit-scrollbar, #controls-panel::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track, #controls-panel::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.3); }
+        .custom-scrollbar::-webkit-scrollbar-thumb, #controls-panel::-webkit-scrollbar-thumb { background-color: #ffb7ce; border-radius: 10px; }
 
-        .panning-cursor {
-            cursor: grab;
-        }
-        .panning-cursor:active {
-            cursor: grabbing;
-        }
+        .shadow-soft-pink { box-shadow: 0 8px 20px -5px rgba(255, 183, 206, 0.4); }
+        .shadow-soft-purple { box-shadow: 0 8px 20px -5px rgba(220, 208, 255, 0.4); }
+        .shadow-soft-blue { box-shadow: 0 8px 20px -5px rgba(167, 228, 232, 0.4); }
+        .shadow-glass { box-shadow: 0 4px 30px rgba(0, 0, 0, 0.05); }
 
-        /* --- カスタムスクロールバー --- */
-        #controls-panel::-webkit-scrollbar { width: 8px; }
-        #controls-panel::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.5); border-radius: 10px; }
-        #controls-panel::-webkit-scrollbar-thumb { background-color: #ffb7ce; border-radius: 10px; border: 2px solid rgba(255, 255, 255, 0.5); }
+        .theme-pink { border-color: #ffe6ee; }
+        .theme-purple { border-color: #f2ebff; }
+        .theme-yellow { border-color: #fffadd; }
+        .theme-blue { border-color: #e0fbfc; }
 
-        /* --- パネルのアニメーション --- */
-        #controls-panel {
-            transition: max-height 0.5s ease-in-out, opacity 0.4s ease-in-out, padding 0.4s ease;
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            background: rgba(255, 255, 255, 0.85);
-            border-bottom: 1px solid rgba(255, 255, 255, 0.6);
-            max-height: 60vh;
-            opacity: 1;
-            overflow-y: auto;
-        }
-        
-        .panel-closed {
-            max-height: 0 !important;
-            opacity: 0 !important;
-            padding-top: 0 !important;
-            padding-bottom: 0 !important;
-            border-bottom: none !important;
-            pointer-events: none;
-            overflow: hidden !important;
-        }
-
-        /* --- かわいいスライダー --- */
-        input[type=range] { -webkit-appearance: none; background: transparent; }
-        input[type=range]::-webkit-slider-thumb {
-            -webkit-appearance: none; border: 3px solid #fff; height: 14px; width: 14px;
-            border-radius: 50%; background: #ffb7ce; cursor: pointer;
-            box-shadow: 0 2px 6px rgba(255, 183, 206, 0.6); margin-top: -5px; transition: transform 0.1s;
-        }
+        input[type=range] { -webkit-appearance: none; background: transparent; width: 100%; height: 20px; cursor: pointer; }
+        input[type=range]:focus { outline: none; }
+        input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; border: 2px solid #fff; height: 14px; width: 14px; border-radius: 50%; cursor: pointer; margin-top: -5px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); transition: transform 0.1s; }
         input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.2); }
-        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 4px; cursor: pointer; background: #ffe6ee; border-radius: 10px; }
-        
-        .theme-purple input[type=range]::-webkit-slider-thumb { background: #dcd0ff; box-shadow: 0 2px 6px rgba(220, 208, 255, 0.6); }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 4px; cursor: pointer; border-radius: 10px; }
+
+        #controls-panel input[type=range]::-webkit-slider-thumb { background: #ffb7ce; }
+        #controls-panel input[type=range]::-webkit-slider-runnable-track { background: #ffe6ee; }
+        .theme-purple input[type=range]::-webkit-slider-thumb { background: #dcd0ff; }
         .theme-purple input[type=range]::-webkit-slider-runnable-track { background: #f2ebff; }
-        .theme-blue input[type=range]::-webkit-slider-thumb { background: #a7e4e8; box-shadow: 0 2px 6px rgba(167, 228, 232, 0.6); }
+        .theme-blue input[type=range]::-webkit-slider-thumb { background: #a7e4e8; }
         .theme-blue input[type=range]::-webkit-slider-runnable-track { background: #e0fbfc; }
-        .theme-yellow input[type=range]::-webkit-slider-thumb { background: #fadd75; box-shadow: 0 2px 6px rgba(250, 221, 117, 0.6); }
+        .theme-yellow input[type=range]::-webkit-slider-thumb { background: #fadd75; }
         .theme-yellow input[type=range]::-webkit-slider-runnable-track { background: #fffadd; }
-        .theme-pink input[type=range]::-webkit-slider-thumb { background: #ffb7ce; box-shadow: 0 2px 6px rgba(255, 183, 206, 0.6); }
-        .theme-pink input[type=range]::-webkit-slider-runnable-track { background: #ffe6ee; }
 
-        input[type=file]::file-selector-button {
-            border: none; border-radius: 20px; background: #ffb7ce; padding: 4px 12px;
-            color: white; font-family: "M PLUS Rounded 1c", sans-serif; font-weight: bold;
-            cursor: pointer; transition: background .2s; font-size: 0.75rem;
-        }
-        input[type=file]::file-selector-button:hover { background: #ff9eb9; }
-
-        input[type="color"] {
-            -webkit-appearance: none; border: none; padding: 0; width: 30px; height: 30px;
-            border-radius: 50%; overflow: hidden; cursor: pointer; box-shadow: 0 2px 5px rgba(0,0,0,0.1);
-        }
+        input[type="color"] { -webkit-appearance: none; border: 2px solid #fff; padding: 0; width: 24px; height: 24px; border-radius: 50%; overflow: hidden; cursor: pointer; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
         input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
         input[type="color"]::-webkit-color-swatch { border: none; border-radius: 50%; }
 
         .slider-row { display: flex; align-items: center; margin-bottom: 4px; }
-        .slider-label { font-size: 0.75rem; font-weight: 700; color: #8d7f8e; width: 4rem; flex-shrink: 0; text-align: right; padding-right: 6px; }
-        .value-display { font-size: 0.7rem; font-weight: 800; color: #ffb7ce; width: 2rem; text-align: left; flex-shrink: 0; margin-left: 4px; font-family: monospace; }
-        
+        .slider-label { font-size: 0.65rem; font-weight: 700; color: #8d7f8e; width: 3.5rem; flex-shrink: 0; text-align: right; padding-right: 6px; }
+        .value-display { font-size: 0.65rem; font-weight: 800; color: #ffb7ce; width: 1.8rem; text-align: left; flex-shrink: 0; margin-left: 4px; font-family: monospace; }
         .theme-purple .value-display { color: #bca6ff; }
         .theme-blue .value-display { color: #7dd3d8; }
-        .theme-yellow .value-display { color: #e6c845; }
-        .theme-pink .value-display { color: #ffb7ce; }
-        
-        .shadow-divider { border-top: 1px dashed rgba(0,0,0,0.1); margin-top: 8px; padding-top: 4px; }
-        .shadow-title { font-size: 0.7rem; color: #aaa; margin-bottom: 4px; text-align: center; display: block; }
-        
-        .preset-button {
-            transition: all 0.2s;
-            @apply flex-1 text-xs font-bold py-1.5 px-1 rounded-xl shadow-md border-2 border-white;
+
+        .preset-button { flex: 1; font-size: 0.65rem; font-weight: bold; padding: 4px 2px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); border: 1px solid white; text-align: center; cursor: pointer; transition: all 0.2s; }
+        .preset-save { background-color: #dcd0ff; color: white; }
+        .preset-save:hover { background-color: #c4b0ff; transform: translateY(-1px); }
+        .preset-load { background-color: white; color: #bca6ff; }
+        .preset-load:hover { background-color: #f8f5ff; transform: translateY(-1px); }
+
+        .waypoint-btn { flex: 1; font-size: 0.7rem; font-weight: bold; padding: 6px 2px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); cursor: pointer; transition: all 0.2s; }
+        .waypoint-move { background-color: #fff0f5; color: #f7a8b9; border: 1px solid #f7a8b9; }
+        .waypoint-move:hover { background-color: #ffe4ea; transform: scale(1.05); }
+        .waypoint-save { background-color: #f7a8b9; color: white; border: 1px solid #f7a8b9; }
+        .waypoint-save:hover { background-color: #f5849d; transform: scale(1.05); }
+        /* 修正: DELETEボタンのスタイルをピンク系に統一！ */
+        .waypoint-delete { 
+            background-color: #fff0f5; /* 非常に薄いピンク */
+            color: #f7a8b9; /* テキストは少し濃いピンク */
+            border: 1px solid #ffb7ce; /* メインのゆめかわピンクの境界線 */
+            font-size: 0.6rem !important; /* 小さめに */
+            padding: 3px 2px !important;
         }
-        .preset-save { @apply bg-yume-pink text-white hover:bg-pink-400 }
-        .preset-load { @apply bg-white text-yume-pink hover:bg-yume-pink-light/80 }
+        .waypoint-delete:not([disabled]):hover { 
+            background-color: #ffb7ce; /* メインのゆめかわピンク */
+            color: white; 
+            transform: scale(1.05); 
+        }
+        .waypoint-empty { background-color: #f0f0f0; color: #999; border: 1px dashed #ccc; }
     </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'yume-pink': '#ffb7ce', 'yume-pink-light': '#ffe6ee',
+                        'yume-purple': '#dcd0ff', 'yume-purple-light': '#f2ebff',
+                        'yume-blue': '#a7e4e8', 'yume-blue-light': '#e0fbfc',
+                        'yume-yellow': '#fadd75', 'yume-text': '#6d5d6e',
+                    },
+                    boxShadow: { 'soft-pink': '0 8px 20px -5px rgba(255, 183, 206, 0.4)' }
+                }
+            }
+        }
+    </script>
 </head>
 <body>
 
 <div id="app-container">
-    
     <div class="absolute top-4 right-4 z-50">
-        <button id="toggle-controls" class="bg-white text-yume-pink hover:bg-yume-pink hover:text-white p-3 rounded-full shadow-soft-pink focus:outline-none transition-all duration-300 transform hover:scale-110 flex items-center justify-center w-10 h-10 border border-yume-pink-light">
-            <svg id="toggle-icon-up" class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 15l7-7 7 7"></path></svg>
-            <svg id="toggle-icon-down" class="w-6 h-6 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M19 9l-7 7-7-7"></path></svg>
+        <button id="toggle-controls" class="bg-white text-yume-pink hover:bg-yume-pink hover:text-white p-2 rounded-full shadow-soft-pink focus:outline-none transition-all duration-300 transform hover:scale-110 flex items-center justify-center w-10 h-10 border-2 border-white">
+            <svg id="toggle-icon-up" class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 15l7-7 7 7"></path></svg>
+            <svg id="toggle-icon-down" class="w-6 h-6 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M19 9l-7 7-7-7"></path></svg>
         </button>
     </div>
 
-    <div id="controls-panel" class="shadow-glass z-40 w-full p-6">
+    <div id="controls-panel" class="shadow-glass p-4 md:p-6">
         
-        <div class="flex items-center justify-center mb-6 border-b border-dashed border-yume-pink/30 pb-3">
+        <div class="flex items-center justify-center mb-4 border-b border-dashed border-yume-pink/30 pb-2">
             <div class="bg-gradient-to-r from-yume-pink to-yume-purple text-transparent bg-clip-text text-xl sm:text-2xl font-extrabold tracking-wider flex items-center">
-                <span class="text-2xl mr-2">💖</span> Stage Viewer <span class="text-xs ml-2 text-yume-text font-normal bg-white px-2 py-1 rounded-full shadow-sm border border-yume-pink-light">Design v4.0</span>
+                <span class="text-2xl mr-2">💖</span> Stage Viewer <span class="text-xs ml-2 text-yume-text font-normal bg-white px-2 py-1 rounded-full shadow-sm border border-yume-pink-light">No Shadow</span>
             </div>
         </div>
 
         <div id="loading-indicator" class="hidden text-center mb-4">
-            <span class="inline-block animate-bounce text-yume-pink font-bold bg-white px-3 py-1 rounded-full shadow-sm">
-                💕 画像を読み込んでいます...
-            </span>
+            <span class="inline-block animate-bounce text-yume-pink font-bold bg-white px-3 py-1 rounded-full shadow-sm">💕 ロード中...</span>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
             
-            <!-- NEW: プリセット機能 -->
-            <div class="bg-white/80 backdrop-blur-sm p-4 rounded-3xl shadow-soft-purple border-2 border-white theme-purple hover:shadow-lg transition-shadow duration-300 col-span-1 lg:col-span-2">
-                <h2 class="text-sm font-bold text-yume-purple flex items-center mb-3 bg-yume-purple-light/50 px-3 py-1 rounded-full w-fit">
-                    <span class="mr-1">💾</span> シーンプリセット (MV用)
-                </h2>
-                <div class="space-y-3">
-                    <p class="text-[10px] text-yume-text/80">カメラ、ライト、メインキャラの座標を記憶します。MVのカット切り替えに！</p>
-                    <div class="grid grid-cols-2 gap-2" id="preset-buttons">
-                        <!-- プリセットスロット 1 -->
-                        <div class="flex space-x-1">
-                            <button data-slot="1" data-action="save" class="preset-button preset-save">1. 保存 (Save)</button>
-                            <button data-slot="1" data-action="load" class="preset-button preset-load">1. 読込 (Load)</button>
-                        </div>
-                         <!-- プリセットスロット 2 -->
-                        <div class="flex space-x-1">
-                            <button data-slot="2" data-action="save" class="preset-button preset-save">2. 保存 (Save)</button>
-                            <button data-slot="2" data-action="load" class="preset-button preset-load">2. 読込 (Load)</button>
-                        </div>
-                         <!-- プリセットスロット 3 -->
-                         <div class="flex space-x-1">
-                            <button data-slot="3" data-action="save" class="preset-button preset-save">3. 保存 (Save)</button>
-                            <button data-slot="3" data-action="load" class="preset-button preset-load">3. 読込 (Load)</button>
-                        </div>
-                         <!-- プリセットスロット 4 -->
-                         <div class="flex space-x-1">
-                            <button data-slot="4" data-action="save" class="preset-button preset-save">4. 保存 (Save)</button>
-                            <button data-slot="4" data-action="load" class="preset-button preset-load">4. 読込 (Load)</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- NEW: フィルター機能 -->
-            <div class="bg-white/80 backdrop-blur-sm p-4 rounded-3xl shadow-soft-pink border-2 border-white theme-pink hover:shadow-lg transition-shadow duration-300">
-                <h2 class="text-sm font-bold text-yume-pink flex items-center mb-3 bg-yume-pink-light/50 px-3 py-1 rounded-full w-fit">
-                    <span class="mr-1">🖼️</span> ポストエフェクト
-                </h2>
-                <div class="space-y-3">
-                    <p class="text-[10px] text-yume-text/80">全体の色調や鮮やかさを調整します。</p>
-                    <div class="slider-row">
-                        <span class="slider-label">彩度:</span>
-                        <input type="range" id="post-saturation" min="0.0" max="2.0" step="0.01" value="1.0">
-                        <span class="value-display" data-id="post-saturation">1.0</span>
-                    </div>
-                     <div class="slider-row">
-                        <span class="slider-label">コントラスト:</span>
-                        <input type="range" id="post-contrast" min="0.5" max="2.0" step="0.01" value="1.0">
-                        <span class="value-display" data-id="post-contrast">1.0</span>
-                    </div>
-                    <div class="slider-row">
-                        <span class="slider-label">色温度:</span>
-                        <input type="range" id="post-temperature" min="-1.0" max="1.0" step="0.01" value="0.0">
-                        <span class="value-display" data-id="post-temperature">0.0</span>
-                    </div>
-                    <div class="slider-row">
-                        <span class="slider-label">ノイズ:</span>
-                        <input type="range" id="post-noise" min="0.0" max="0.3" step="0.005" value="0.0">
-                        <span class="value-display" data-id="post-noise">0.0</span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- 1. メイン立ち絵 -->
-            <div class="bg-white/80 backdrop-blur-sm p-4 rounded-3xl shadow-soft-pink border-2 border-white theme-pink hover:shadow-lg transition-shadow duration-300">
-                <h2 class="text-sm font-bold text-yume-pink flex items-center mb-3 bg-yume-pink-light/50 px-3 py-1 rounded-full w-fit">
-                    <span class="mr-1">🎀</span> メイン立ち絵
-                </h2>
-                <!-- 省略 (既存の機能) -->
+            <!-- カメラワークコントロール -->
+            <div class="bg-white/80 backdrop-blur-sm p-3 rounded-3xl shadow-soft-pink border-2 border-white theme-pink hover:shadow-lg transition-shadow duration-300 col-span-1 lg:col-span-2">
+                <h2 class="text-xs font-bold text-yume-pink flex items-center mb-2 bg-yume-pink-light/50 px-2 py-1 rounded-full w-fit"><span class="mr-1">🎥</span> カメラワーク (Waypoint)</h2>
                 <div class="space-y-2">
-                    <div class="bg-yume-pink-light/30 p-2 rounded-xl mb-2">
-                        <label for="file-upload" class="block text-xs font-bold text-yume-text mb-1 ml-1">画像を選択</label>
-                        <input type="file" id="file-upload" accept="image/*" class="w-full text-xs text-gray-500 file:mr-2 file:py-1 file:px-3 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-yume-pink file:text-white hover:file:bg-pink-400">
+                    <!-- 自動再生ボタン -->
+                    <button id="autopilot-toggle" class="waypoint-btn w-full !bg-pink-100 !text-yume-pink border-2 border-yume-pink-light hover:!bg-pink-200">
+                        <span id="autopilot-text">▶️ 自動再生 OFF</span>
+                    </button>
+                    <div class="grid grid-cols-5 gap-1" id="waypoint-buttons">
+                        <!-- Waypoint Buttons will be generated here -->
+                    </div>
+                </div>
+
+                <h2 class="text-xs font-bold text-yume-purple flex items-center mt-3 mb-2 bg-yume-purple-light/50 px-2 py-1 rounded-full w-fit"><span class="mr-1">💾</span> シーンプリセット</h2>
+                <div class="space-y-2">
+                    <div class="grid grid-cols-1 gap-1" id="preset-buttons">
+                        <div class="flex space-x-1"><button data-slot="1" data-action="save" class="preset-button preset-save">Save 1</button><button data-slot="1" data-action="load" class="preset-button preset-load">Load 1</button></div>
+                        <div class="flex space-x-1"><button data-slot="2" data-action="save" class="preset-button preset-save">Save 2</button><button data-slot="2" data-action="load" class="preset-button preset-load">Load 2</button></div>
+                        <div class="flex space-x-1"><button data-slot="3" data-action="save" class="preset-button preset-save">Save 3</button><button data-slot="3" data-action="load" class="preset-button preset-load">Load 3</button></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white/80 backdrop-blur-sm p-3 rounded-3xl shadow-soft-pink border-2 border-white theme-pink hover:shadow-lg transition-shadow duration-300">
+                <h2 class="text-xs font-bold text-yume-pink flex items-center mb-2 bg-yume-pink-light/50 px-2 py-1 rounded-full w-fit"><span class="mr-1">🎀</span> メイン立ち絵</h2>
+                <div class="space-y-2">
+                    <div class="bg-yume-pink-light/30 p-1 rounded-xl mb-1">
+                        <input type="file" id="file-upload" accept="image/*" class="w-full text-[10px] text-gray-500 file:mr-2 file:py-1 file:px-2 file:rounded-full file:border-0 file:text-[10px] file:font-bold file:bg-yume-pink file:text-white hover:file:bg-pink-400">
+                    </div>
+                    <div class="slider-row"><span class="slider-label">回転:</span><input type="range" id="img-rotY" min="-180" max="180" step="1" value="0"><span class="value-display" data-id="img-rotY">0</span></div>
+                    <div class="slider-row"><span class="slider-label">横移動:</span><input type="range" id="img-x-off" min="-2.0" max="2.0" step="0.01" value="0.0"><span class="value-display" data-id="img-x-off">0.00</span></div>
+                    <div class="slider-row"><span class="slider-label">奥移動:</span><input type="range" id="z-off" min="-2.0" max="2.0" step="0.01" value="0.0"><span class="value-display" data-id="z-off">0.00</span></div>
+                    <div class="slider-row"><span class="slider-label">サイズ:</span><input type="range" id="main-scale" min="0.1" max="2.0" step="0.05" value="1.0"><span class="value-display" data-id="main-scale">1.0</span></div>
+                </div>
+            </div>
+
+            <div class="bg-white/80 backdrop-blur-sm p-4 rounded-3xl shadow-soft-blue border-2 border-white theme-blue hover:shadow-lg transition-shadow duration-300">
+                <h2 class="text-sm font-bold text-teal-600 flex items-center mb-3 bg-yume-blue-light/50 px-3 py-1 rounded-full w-fit"><span class="mr-1">🌙</span> 背景・エフェクト</h2>
+                <div class="space-y-2">
+                    <div class="bg-yume-blue-light/30 p-2 rounded-xl">
+                        <label class="block text-xs font-bold text-yume-text mb-1 ml-1">背景画像</label>
+                        <input type="file" id="bg-file" accept="image/*" class="w-full text-xs file:bg-yume-blue file:text-white hover:file:bg-teal-400 file:mr-2 file:py-0.5 file:px-2 file:rounded-full file:border-0 file:text-[9px] file:font-bold">
                     </div>
                     
-                    <div>
-                        <div class="slider-row">
-                            <span class="slider-label">回転:</span>
-                            <input type="range" id="standing-image-rotation-y" min="-180" max="180" step="1" value="0">
-                            <span class="value-display" data-id="standing-image-rotation-y">0</span>
+                    <div class="slider-row"><span class="slider-label">横移動:</span><input type="range" id="bg-x" min="-5.0" max="5.0" step="0.01" value="0.0"><span class="value-display" data-id="bg-x">0.0</span></div>
+                    <div class="slider-row"><span class="slider-label">奥移動:</span><input type="range" id="back-z-off" min="-15.0" max="-1.0" step="0.1" value="-5.0"><span class="value-display" data-id="back-z-off">-5.0</span></div>
+                    <div class="slider-row"><span class="slider-label">サイズ:</span><input type="range" id="bg-scale" min="0.1" max="10.0" step="0.1" value="1.0"><span class="value-display" data-id="bg-scale">1.0</span></div>
+                    
+                    <!-- 空気遠近法 (Fog) コントロール (濃さスライダーに統合) -->
+                    <div class="bg-yume-blue/20 p-2 rounded-xl mt-2 border border-white">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold text-yume-text">🌫️ 空気遠近法 (Fog)</span>
+                            <input type="checkbox" id="fog-sw" checked class="accent-yume-blue h-4 w-4">
                         </div>
+                    </div>
+                    <div class="space-y-1 mt-1">
+                        <!-- 濃さ(Density)スライダーのみに変更 -->
                         <div class="slider-row">
-                            <span class="slider-label">横移動:</span>
-                            <input type="range" id="axis-x-offset" min="-2.0" max="2.0" step="0.01" value="0.0">
-                            <span class="value-display" data-id="axis-x-offset">0.00</span>
+                            <span class="slider-label text-[10px]">濃さ:</span>
+                            <input type="range" id="fog-density" min="0" max="100" step="1" value="50">
+                            <span class="value-display" data-id="fog-density">50</span>
                         </div>
-                        <div class="slider-row">
-                            <span class="slider-label">奥移動:</span>
-                            <input type="range" id="z-offset" min="-2.0" max="2.0" step="0.01" value="0.0">
-                            <span class="value-display" data-id="z-offset">0.00</span>
-                        </div>
-                        <div class="slider-row">
-                            <span class="slider-label">サイズ:</span>
-                            <input type="range" id="main-scale" min="0.1" max="5.0" step="0.1" value="1.0">
-                            <span class="value-display" data-id="main-scale">1.0</span>
-                        </div>
+                    </div>
 
-                        <div class="shadow-divider">
-                            <span class="shadow-title">Main Shadow</span>
-                            <div class="slider-row">
-                                <span class="slider-label text-[10px]">影(幅):</span>
-                                <input type="range" id="shadow-scale-main-x" min="0.1" max="5.0" step="0.05" value="0.6">
-                                <span class="value-display" data-id="shadow-scale-main-x">0.6</span>
-                            </div>
-                            <div class="slider-row">
-                                <span class="slider-label text-[10px]">影(奥):</span>
-                                <input type="range" id="shadow-scale-main-z" min="0.1" max="5.0" step="0.05" value="0.6">
-                                <span class="value-display" data-id="shadow-scale-main-z">0.6</span>
-                            </div>
+                    <div class="bg-yume-blue/20 p-2 rounded-xl mt-2 border border-white">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-bold text-yume-text">✨ 雪/光エフェクト</span>
+                            <input type="checkbox" id="prt-sw" checked class="accent-yume-blue h-4 w-4">
+                        </div>
+                        <div class="space-y-1">
+                            
+                            <div class="slider-row"><span class="slider-label text-[10px]">量:</span><input type="range" id="prt-num" min="100" max="5000" step="100" value="1000"><span class="value-display" data-id="prt-num">1000</span></div>
+                            <div class="slider-row"><span class="slider-label text-[10px]">速さ:</span><input type="range" id="prt-spd" min="0.001" max="0.1" step="0.001" value="0.01"><span class="value-display" data-id="prt-spd">0.01</span></div>
+                            <div class="slider-row"><span class="slider-label text-[10px]">サイズ:</span><input type="range" id="prt-size" min="0.1" max="5.0" step="0.1" value="1.0"><span class="value-display" data-id="prt-size">1.0</span></div>
                         </div>
                     </div>
                 </div>
             </div>
+
+            <div class="bg-white/80 backdrop-blur-sm p-4 rounded-3xl shadow-soft-pink border-2 border-white theme-pink hover:shadow-lg transition-shadow duration-300">
+                <h2 class="text-xs font-bold text-yume-pink flex items-center mb-2 bg-yume-pink-light/50 px-2 py-1 rounded-full w-fit"><span class="mr-1">🧸</span> 手前の小物</h2>
+                <div class="space-y-4 overflow-y-auto max-h-[200px] pr-1 custom-scrollbar">
+                    <div class="bg-yume-pink-light/40 p-2 rounded-xl border border-yume-pink/20">
+                        <div class="text-xs font-bold text-yume-pink mb-1 ml-1">👈 左手前</div>
+                        <input type="file" id="fl-file" accept="image/*" class="w-full text-xs mb-2 file:mr-2 file:py-0.5 file:px-2 file:rounded-full file:border-0 file:text-[9px] file:font-bold file:bg-yume-pink file:text-white hover:file:bg-pink-400">
+                        <div class="slider-row"><span class="slider-label">横:</span><input type="range" id="fl-x" min="-5.0" max="0.0" step="0.01" value="-2.0"><span class="value-display" data-id="fl-x">-2.0</span></div>
+                        <div class="slider-row"><span class="slider-label">奥:</span><input type="range" id="fl-z" min="0.0" max="8.0" step="0.01" value="3.0"><span class="value-display" data-id="fl-z">3.0</span></div>
+                        <div class="slider-row"><span class="slider-label">サイズ:</span><input type="range" id="fl-scale" min="0.1" max="5.0" step="0.1" value="1.0"><span class="value-display" data-id="fl-scale">1.0</span></div>
+                    </div>
+
+                    <div class="bg-pink-50 p-2 rounded-xl border border-pink-100">
+                        <div class="text-xs font-bold text-pink-400 mb-1 ml-1">👉 右手前</div>
+                         <input type="file" id="fr-file" accept="image/*" class="w-full text-xs mb-2 file:mr-2 file:py-0.5 file:px-2 file:rounded-full file:border-0 file:text-[9px] file:font-bold file:bg-pink-300 file:text-white hover:file:bg-pink-400">
+                        <div class="slider-row"><span class="slider-label">横:</span><input type="range" id="fr-x" min="0.0" max="5.0" step="0.01" value="2.0"><span class="value-display text-pink-400" data-id="fr-x">2.0</span></div>
+                        <div class="slider-row"><span class="slider-label">奥:</span><input type="range" id="fr-z" min="0.0" max="8.0" step="0.01" value="3.0"><span class="value-display text-pink-400" data-id="fr-z">3.0</span></div>
+                        <div class="slider-row"><span class="slider-label">サイズ:</span><input type="range" id="fr-scale" min="0.1" max="5.0" step="0.1" value="1.0"><span class="value-display text-pink-400" data-id="fr-scale">1.0</span></div>
+                    </div>
+                </div>
+            </div>
             
-            <!-- 2. ステージ・環境 -->
-            <div class="bg-white/80 backdrop-blur-sm p-4 rounded-3xl shadow-soft-pink border-2 border-white theme-yellow hover:shadow-lg transition-shadow duration-300">
-                <h2 class="text-sm font-bold text-[#e6c845] flex items-center mb-3 bg-yume-yellow/50 px-3 py-1 rounded-full w-fit">
-                    <span class="mr-1">💡</span> ステージ・光
-                </h2>
-                <!-- 省略 (既存の機能) -->
-                <div class="space-y-3">
-                    <div class="flex items-center justify-between bg-yume-yellow/20 p-2 rounded-xl">
-                        <span class="text-xs font-bold text-yume-text">ライトON/OFF</span>
+            <div class="bg-white/80 backdrop-blur-sm p-3 rounded-3xl shadow-soft-pink border-2 border-white theme-yellow hover:shadow-lg transition-shadow duration-300">
+                <h2 class="text-xs font-bold text-[#e6c845] flex items-center mb-2 bg-yume-yellow/50 px-2 py-1 rounded-full w-fit"><span class="mr-1">💡</span> ライト・フィルター</h2>
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between bg-yume-yellow/20 p-1.5 rounded-xl">
+                        <span class="text-[10px] font-bold text-yume-text">Light ON/OFF</span>
                         <label class="relative inline-flex items-center cursor-pointer">
-                            <input type="checkbox" id="light-toggle" class="sr-only peer" checked>
-                            <div class="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-yellow-400"></div>
+                            <input type="checkbox" id="light-sw" class="sr-only peer" checked>
+                            <div class="w-8 h-4 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-yellow-400"></div>
                         </label>
                     </div>
 
-                    <div class="flex items-center justify-between space-x-2">
-                        <div class="flex flex-col items-center w-1/3">
-                            <span class="text-[10px] font-bold mb-1 text-yume-text">背景色</span>
-                            <input type="color" id="env-color" value="#ffffff">
-                        </div>
-                        <div class="flex flex-col items-center w-1/3">
-                            <span class="text-[10px] font-bold mb-1 text-yume-text">床の色</span>
-                            <input type="color" id="floor-base-color" value="#fff5b8">
-                        </div>
-                         <div class="flex flex-col items-center w-1/3">
-                            <span class="text-[10px] font-bold mb-1 text-yume-text">光の色</span>
-                            <input type="color" id="main-light-color" value="#ffb7ce">
-                        </div>
+                    <div class="flex items-center justify-between space-x-1">
+                        <div class="flex flex-col items-center w-1/3"><span class="text-[9px] font-bold mb-0.5 text-yume-text">背景</span><input type="color" id="bg-col" value="#ffffff"></div>
+                        <div class="flex flex-col items-center w-1/3"><span class="text-[9px] font-bold mb-0.5 text-yume-text">床色</span><input type="color" id="floor-col" value="#fff5b8"></div>
+                         <div class="flex flex-col items-center w-1/3"><span class="text-[9px] font-bold mb-0.5 text-yume-text">光色</span><input type="color" id="light-col" value="#ffffff"></div>
                     </div>
                     
-                    <div class="slider-row">
-                        <span class="slider-label">床広さ:</span>
-                        <input type="range" id="floor-size" min="5.0" max="50.0" step="1.0" value="10.0">
-                        <span class="value-display" data-id="floor-size">10</span>
-                    </div>
-                    <div class="slider-row">
-                        <span class="slider-label">光の強さ:</span>
-                        <input type="range" id="light-intensity" min="0" max="5" step="0.1" value="1.0">
-                        <span class="value-display" data-id="light-intensity">1.0</span>
-                    </div>
+                    <div class="slider-row"><span class="slider-label">光強度:</span><input type="range" id="light-int" min="0" max="3" step="0.1" value="1.0"></div>
                     
-                    <div class="pt-2 border-t border-dashed border-yellow-200 mt-2">
-                        <span class="shadow-title">光の位置調整</span>
-                         <div class="slider-row">
-                            <span class="slider-label text-[10px]">位置(横X):</span>
-                            <input type="range" id="light-position-x" min="-5.0" max="5.0" step="0.1" value="0.0">
-                            <span class="value-display" data-id="light-position-x">0.0</span>
-                        </div>
-                        <div class="slider-row">
-                            <span class="slider-label text-[10px]">位置(高Y):</span>
-                            <input type="range" id="light-position-y" min="0.5" max="10.0" step="0.1" value="3.0">
-                            <span class="value-display" data-id="light-position-y">3.0</span>
-                        </div>
-                         <div class="slider-row">
-                            <span class="slider-label text-[10px]">位置(奥Z):</span>
-                            <input type="range" id="light-position-z" min="-5.0" max="5.0" step="0.1" value="0.0">
-                            <span class="value-display" data-id="light-position-z">0.0</span>
-                        </div>
-                    </div>
-                    
-                    <div class="pt-2 border-t border-dashed border-yellow-200 mt-2">
-                         <div class="slider-row">
-                            <span class="slider-label">影の濃さ:</span>
-                            <input type="range" id="global-shadow-opacity" min="0" max="1.0" step="0.01" value="0.4">
-                            <span class="value-display" data-id="global-shadow-opacity">0.4</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            
-            <!-- 3. 背景・パーティクル -->
-            <div class="bg-white/80 backdrop-blur-sm p-4 rounded-3xl shadow-soft-blue border-2 border-white theme-blue hover:shadow-lg transition-shadow duration-300">
-                <h2 class="text-sm font-bold text-teal-600 flex items-center mb-3 bg-yume-blue-light/50 px-3 py-1 rounded-full w-fit">
-                    <span class="mr-1">🌙</span> 背景・エフェクト
-                </h2>
-                <!-- 省略 (既存の機能) -->
-                <div class="space-y-2">
-                     <div class="bg-yume-blue-light/30 p-2 rounded-xl">
-                        <label class="block text-xs font-bold text-yume-text mb-1 ml-1">背景画像</label>
-                        <input type="file" id="back-file-upload" accept="image/*" class="w-full text-xs file:bg-yume-blue file:text-white hover:file:bg-teal-400">
-                    </div>
-                    
-                    <div class="slider-row">
-                        <span class="slider-label">横移動:</span>
-                        <input type="range" id="back-x-offset" min="-2.0" max="2.0" step="0.01" value="0.0">
-                        <span class="value-display" data-id="back-x-offset">0.0</span>
-                    </div>
-                    <div class="slider-row">
-                        <span class="slider-label">奥移動:</span>
-                        <input type="range" id="back-z-offset" min="-10.0" max="-1.0" step="0.01" value="-3.0">
-                        <span class="value-display" data-id="back-z-offset">-3.0</span>
-                    </div>
-                    <div class="slider-row">
-                        <span class="slider-label">サイズ:</span>
-                        <input type="range" id="back-scale" min="0.1" max="10.0" step="0.1" value="1.0">
-                        <span class="value-display" data-id="back-scale">1.0</span>
-                    </div>
-                    
-                    <div class="shadow-divider">
-                        <span class="shadow-title">Back Shadow</span>
-                        <div class="slider-row">
-                            <span class="slider-label text-[10px]">影(幅):</span>
-                            <input type="range" id="shadow-scale-back-x" min="0.1" max="5.0" step="0.05" value="1.0">
-                            <span class="value-display" data-id="shadow-scale-back-x">1.0</span>
-                        </div>
-                        <div class="slider-row">
-                            <span class="slider-label text-[10px]">影(奥):</span>
-                            <input type="range" id="shadow-scale-back-z" min="0.1" max="5.0" step="0.05" value="1.0">
-                            <span class="value-display" data-id="shadow-scale-back-z">1.0</span>
-                        </div>
+                    <div class="pt-1 border-t border-dashed border-yellow-200 mt-1">
+                        <span class="slider-label !text-center !w-full !font-bold text-xs text-gray-500">Light Pos</span>
+                         <div class="slider-row"><span class="slider-label text-[10px]">X (横):</span><input type="range" id="light-x" min="-5.0" max="5.0" step="0.1" value="2.0"></div>
+                        <div class="slider-row"><span class="slider-label text-[10px]">Y (高):</span><input type="range" id="light-y" min="0.5" max="10.0" step="0.1" value="5.0"></div>
+                         <div class="slider-row"><span class="slider-label text-[10px]">Z (奥):</span><input type="range" id="light-z" min="-5.0" max="5.0" step="0.1" value="2.0"></div>
                     </div>
 
-                    <!-- パーティクル -->
-                    <div class="bg-yume-blue/20 p-2 rounded-xl mt-2 border border-white">
-                        <div class="flex items-center justify-between mb-2">
-                            <span class="text-xs font-bold text-yume-text">✨ エフェクト</span>
-                            <input type="checkbox" id="particle-toggle" checked class="accent-yume-blue h-4 w-4">
-                        </div>
-                        <div class="space-y-1">
-                             <select id="particle-shape" class="w-full text-xs p-1 rounded-lg border-none bg-white text-yume-text font-bold focus:ring-2 focus:ring-yume-blue">
-                                <option value="circle">❄️ 雪/光 (丸)</option>
-                                <option value="square" selected>🎉 紙吹雪 (四角)</option>
-                                <option value="line">☔ 雨/線 (ライン)</option>
-                            </select>
-                            
-                            <div class="flex items-center justify-between mt-1 mb-1 bg-white/50 rounded px-1">
-                                <span class="text-[10px] font-bold text-yume-blue">💫 ランダム回転</span>
-                                <input type="checkbox" id="particle-rotate-toggle" checked class="accent-yume-blue h-3 w-3">
-                            </div>
-
-                            <div class="slider-row">
-                                <span class="slider-label text-[10px]">量:</span>
-                                <input type="range" id="particle-count" min="1000" max="15000" step="1000" value="5000">
-                            </div>
-                             <div class="slider-row">
-                                <span class="slider-label text-[10px]">速さ:</span>
-                                <input type="range" id="particle-speed" min="0.001" max="0.1" step="0.001" value="0.01">
-                            </div>
-                             <div class="slider-row">
-                                <span class="slider-label text-[10px]">サイズ:</span>
-                                <input type="range" id="particle-size" min="0.1" max="15.0" step="0.1" value="4.0">
-                                <span class="value-display" data-id="particle-size">4.0</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- 4. 前景小物 -->
-            <div class="bg-white/80 backdrop-blur-sm p-4 rounded-3xl shadow-soft-pink border-2 border-white theme-pink hover:shadow-lg transition-shadow duration-300">
-                <h2 class="text-sm font-bold text-yume-pink flex items-center mb-3 bg-yume-pink-light/50 px-3 py-1 rounded-full w-fit">
-                    <span class="mr-1">🧸</span> 手前の小物
-                </h2>
-                <!-- 省略 (既存の機能) -->
-                <div class="space-y-4 overflow-y-auto max-h-[300px] pr-1 custom-scrollbar">
-                    <!-- 左 -->
-                    <div class="bg-yume-pink-light/40 p-2 rounded-xl border border-yume-pink/20">
-                        <div class="text-xs font-bold text-yume-pink mb-1 ml-1">👈 左手前</div>
-                        <input type="file" id="front-left-file-upload" accept="image/*" class="w-full text-xs mb-2 file:bg-yume-pink file:text-white hover:file:bg-pink-400">
-                        <div class="slider-row">
-                            <span class="slider-label">横:</span>
-                            <input type="range" id="front-left-x-offset" min="-5.0" max="0.0" step="0.01" value="-2.0">
-                            <span class="value-display" data-id="front-left-x-offset">-2.0</span>
-                        </div>
-                        <div class="slider-row">
-                            <span class="slider-label">奥:</span>
-                            <input type="range" id="front-left-z-offset" min="1.0" max="10.0" step="0.01" value="3.0">
-                            <span class="value-display" data-id="front-left-z-offset">3.0</span>
-                        </div>
-                        <div class="slider-row">
-                            <span class="slider-label">サイズ:</span>
-                            <input type="range" id="front-left-scale" min="0.1" max="5.0" step="0.1" value="1.0">
-                            <span class="value-display" data-id="front-left-scale">1.0</span>
-                        </div>
-                        
-                         <div class="shadow-divider">
-                            <div class="slider-row">
-                                <span class="slider-label text-[10px]">影(幅):</span>
-                                <input type="range" id="shadow-scale-front-left-x" min="0.1" max="5.0" step="0.05" value="1.0">
-                                <span class="value-display" data-id="shadow-scale-front-left-x">1.0</span>
-                            </div>
-                            <div class="slider-row">
-                                <span class="slider-label text-[10px]">影(奥):</span>
-                                <input type="range" id="shadow-scale-front-left-z" min="0.1" max="5.0" step="0.05" value="1.0">
-                                <span class="value-display" data-id="shadow-scale-front-left-z">1.0</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- 右 -->
-                    <div class="bg-pink-50 p-2 rounded-xl border border-pink-100">
-                        <div class="text-xs font-bold text-pink-400 mb-1 ml-1">👉 右手前</div>
-                         <input type="file" id="front-right-file-upload" accept="image/*" class="w-full text-xs mb-2 file:bg-pink-300 file:text-white hover:file:bg-pink-400">
-                        <div class="slider-row">
-                            <span class="slider-label">横:</span>
-                            <input type="range" id="front-right-x-offset" min="0.0" max="5.0" step="0.01" value="2.0">
-                            <span class="value-display text-pink-400" data-id="front-right-x-offset">2.0</span>
-                        </div>
-                        <div class="slider-row">
-                            <span class="slider-label">奥:</span>
-                            <input type="range" id="front-right-z-offset" min="1.0" max="10.0" step="0.01" value="3.0">
-                            <span class="value-display text-pink-400" data-id="front-right-z-offset">3.0</span>
-                        </div>
-                        <div class="slider-row">
-                            <span class="slider-label">サイズ:</span>
-                            <input type="range" id="front-right-scale" min="0.1" max="5.0" step="0.1" value="1.0">
-                            <span class="value-display text-pink-400" data-id="front-right-scale">1.0</span>
-                        </div>
-                        
-                        <div class="shadow-divider">
-                             <div class="slider-row">
-                                <span class="slider-label text-[10px]">影(幅):</span>
-                                <input type="range" id="shadow-scale-front-right-x" min="0.1" max="5.0" step="0.05" value="1.0">
-                                <span class="value-display" data-id="shadow-scale-front-right-x">1.0</span>
-                            </div>
-                            <div class="slider-row">
-                                <span class="slider-label text-[10px]">影(奥):</span>
-                                <input type="range" id="shadow-scale-front-right-z" min="0.1" max="5.0" step="0.05" value="1.0">
-                                <span class="value-display" data-id="shadow-scale-front-right-z">1.0</span>
-                            </div>
-                        </div>
+                    <div class="pt-1 border-t border-dashed border-yellow-200 mt-1">
+                        <span class="slider-label !text-center !w-full !font-bold text-xs text-gray-500">Post Effect</span>
+                        <div class="slider-row"><span class="slider-label">彩度:</span><input type="range" id="post-saturation" min="0.0" max="2.0" step="0.01" value="1.0"></div>
+                        <div class="slider-row"><span class="slider-label">明暗:</span><input type="range" id="post-contrast" min="0.5" max="1.5" step="0.01" value="1.0"></div>
+                        <div class="slider-row"><span class="slider-label">色温度:</span><input type="range" id="post-temperature" min="-1.0" max="1.0" step="0.01" value="0.0"></div>
                     </div>
                 </div>
             </div>
@@ -532,815 +264,849 @@
         </div>
     </div>
 
-    <div id="canvas-container"></div>
+    <div id="canvas-wrapper">
+        <div id="effect-overlay-color"></div>
+        <div id="effect-overlay-noise"></div>
+        <div id="canvas-container" class="w-full h-full"></div>
+    </div>
 </div>
 
 <script>
-    console.log("--- アプリケーション開始（ゆめかわデザイン版 v4.0 - プリセット＆フィルター追加） ---");
-
-    let scene, camera, renderer, light, ambientLight, imageMesh, floorMesh;
-    let backImageMesh = null, frontLeftImageMesh = null, frontRightImageMesh = null;
-    let mainShadowMesh = null, backShadowMesh = null, frontLeftShadowMesh = null, frontRightShadowMesh = null;
-    let blurredShadowTexture = null;
+    // --- グローバル変数と定数 ---
+    let scn, cam, rnd, dirL, ambL, floor;
+    let meshes = { main: null, back: null, frontLeft: null, frontRight: null };
     
-    let particleSystem;
-    let particleCount = 5000;
-    let particleSpeed = 0.01; 
-    let particleSize = 4.0; 
-    let particleShape = 'square'; 
-    let particleRandomRotation = true; 
-
-    const PARTICLE_RESET_HEIGHT = 7; 
-    const PARTICLE_BOUNDS_SIZE = 10.0; 
-
-    const STANDING_IMAGE_HEIGHT_BASE = 4; 
-    const FLOOR_Y_POSITION = -2.001; 
-    const BOX_STAGE_HEIGHT = 10.0; 
+    let prtSys, prtGeo, prtMat;
     
-    let isDragging = false, isPanning = false; 
-    let previousMousePosition = { x: 0, y: 0 };
-    const rotationSpeed = 0.005, panSpeed = 0.002; 
-    const defaultCameraDistance = 5;
-    let targetPosition = new THREE.Vector3(0, 0, 0); 
-    let spherical = new THREE.Spherical(defaultCameraDistance, Math.PI / 3, Math.PI / 4); 
+    const IMG_H = 4;
+    const FLOOR_Y = -2.001;
+
+    let isDrag = false, isPan = false;
+    let prevM = { x: 0, y: 0, cX:0, cY:0 }; // カメラ回転角度 (x: θ, y: φ)
+    const rotSpd = 0.005, panSpd = 0.002;
+    let camDist = 7; // カメラの距離
+    let target = new THREE.Vector3(0, 0, 0); // 注視点
     
-    // --- POST-PROCESSING VARIABLES ---
-    let composer, colorAdjustPass;
+    let lastPinchDist = 0;
+    let lastMidPoint = { x: 0, y: 0 }; 
     
-    // Custom Shader for Color Adjustment (Saturation, Contrast, Temperature)
-    const ColorAdjustShader = {
-        uniforms: {
-            'tDiffuse': { value: null },
-            'saturation': { value: 1.0 },
-            'contrast': { value: 1.0 },
-            'temperature': { value: 0.0 } // -1.0 (Cold) to 1.0 (Warm)
-        },
-        vertexShader: `
-            varying vec2 vUv;
-            void main() {
-                vUv = uv;
-                gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
-            }
-        `,
-        fragmentShader: `
-            uniform sampler2D tDiffuse;
-            uniform float saturation;
-            uniform float contrast;
-            uniform float temperature;
-            varying vec2 vUv;
+    // --- カメラワーク関連の状態変数 (NEW) ---
+    const MAX_WAYPOINTS = 5;
+    let waypoints = []; // 保存された地点データ
+    const WAYPOINT_KEY = 'yumeUltimate_waypoints';
 
-            // Saturation, Contrast, and Temperature adjustment functions
-            vec3 adjustSaturation(vec3 color, float factor) {
-                const vec3 w = vec3(0.2125, 0.7154, 0.0721);
-                vec3 intensity = vec3(dot(color, w));
-                return mix(intensity, color, factor);
-            }
-            
-            vec3 adjustContrast(vec3 color, float factor) {
-                return (color - 0.5) * factor + 0.5;
-            }
+    let isAnimatingCamera = false;
+    let startCamState = {};
+    let endCamState = {};
+    const animationDuration = 3000; // 地点間の移動時間 (3秒)
+    let animationStartTime = 0;
 
-            vec3 adjustTemperature(vec3 color, float temp) {
-                vec3 finalColor = color;
-                if (temp > 0.0) {
-                    // Warm (Yellow/Red)
-                    finalColor.r = clamp(finalColor.r + temp * 0.2, 0.0, 1.0);
-                    finalColor.g = clamp(finalColor.g + temp * 0.1, 0.0, 1.0);
-                } else if (temp < 0.0) {
-                    // Cold (Blue)
-                    finalColor.b = clamp(finalColor.b + abs(temp) * 0.3, 0.0, 1.0);
-                    finalColor.r = clamp(finalColor.r - abs(temp) * 0.1, 0.0, 1.0);
-                }
-                return finalColor;
-            }
+    let isAutoPilot = false;
+    let currentWaypointIndex = 0;
 
-            void main() {
-                vec4 texel = texture2D( tDiffuse, vUv );
-                vec3 color = texel.rgb;
-
-                // 1. Temperature
-                color = adjustTemperature(color, temperature);
-
-                // 2. Contrast
-                color = adjustContrast(color, contrast);
-
-                // 3. Saturation
-                color = adjustSaturation(color, saturation);
-                
-                // 4. Noise (Not implemented in this shader for complexity reasons, will use renderer feature if possible or skip)
-                // For now, we apply the color adjustments
-                gl_FragColor = vec4( color, texel.a );
-            }
-        `
-    };
-
-    // Global variable to hold preset data
-    let scenePresets = JSON.parse(localStorage.getItem('yumekawa_stage_presets')) || {};
-
-    // --- UTILITIES ---
-
-    function createBlurredShadowTexture(width = 256, height = 256) {
-        const canvas = document.createElement('canvas');
-        canvas.width = width; canvas.height = height;
-        const context = canvas.getContext('2d');
-        const centerX = width / 2, centerY = height / 2;
-        const gradient = context.createRadialGradient(centerX, centerY, 0, centerX, centerY, Math.max(width, height) * 0.5);
-        gradient.addColorStop(0, 'rgba(0, 0, 0, 1.0)'); 
-        gradient.addColorStop(0.7, 'rgba(0, 0, 0, 0.4)'); 
-        gradient.addColorStop(1, 'rgba(0, 0, 0, 0)'); 
-        context.fillStyle = gradient;
-        context.fillRect(0, 0, width, height);
-        const texture = new THREE.CanvasTexture(canvas);
-        texture.needsUpdate = true;
-        return texture;
-    }
-    
-    function createParticleTexture(shape, size = 64) {
-        const canvas = document.createElement('canvas');
-        canvas.width = size; canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        
-        ctx.clearRect(0, 0, size, size);
-        ctx.fillStyle = '#ffffff'; 
-        
-        if (shape === 'circle') {
-            const gradient = ctx.createRadialGradient(size/2, size/2, 0, size/2, size/2, size/2);
-            gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
-            gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
-            ctx.fillStyle = gradient;
-            ctx.fillRect(0, 0, size, size);
-        } else if (shape === 'square') {
-            const padding = size * 0.2; 
-            const innerSize = size - (padding * 2);
-            ctx.fillRect(padding, padding, innerSize, innerSize);
-        } else if (shape === 'line') {
-            const padding = size * 0.2;
-            const lineHeight = size - (padding * 2);
-            const lineWidth = 4; 
-            ctx.fillRect(size/2 - lineWidth/2, padding, lineWidth, lineHeight);
-        } 
-        
-        const texture = new THREE.CanvasTexture(canvas);
-        texture.needsUpdate = true;
-        return texture;
+    // --- ユーティリティ ---
+    function getVal(id) { const el = document.getElementById(id); return el ? parseFloat(el.value) : 0; }
+    function setVal(id, val) { const el = document.getElementById(id); if(el) { el.value = val; updVal(el); }}
+    function updVal(input) {
+        const display = document.querySelector(`.value-display[data-id="${input.id}"]`);
+        if (display) display.textContent = parseFloat(input.value).toFixed(2);
+        if (input.id === 'main-scale') display.textContent = parseFloat(input.value).toFixed(1);
+        if (input.id === 'prt-num') display.textContent = parseInt(input.value);
+        if (input.id === 'fog-density') display.textContent = parseInt(input.value); // 濃さスライダーの整数表示
     }
 
-    // --- PARTICLE LOGIC ---
-    const particleVertexShader = `
-        attribute float angle;
-        attribute float rotationSpeed;
-        uniform float time;
-        uniform float size; 
-        uniform float scale;
-        varying float vAngle;
-
-        void main() {
-            vAngle = angle + time * rotationSpeed; 
-            
-            vec4 mvPosition = modelViewMatrix * vec4( position, 1.0 );
-            gl_Position = projectionMatrix * mvPosition;
-            
-            gl_PointSize = size * (scale / (length(mvPosition.xyz) * length(mvPosition.xyz)));
-        }
-    `;
-
-    const particleFragmentShader = `
-        uniform sampler2D map;
-        uniform vec3 color;
-        uniform float opacity;
-        varying float vAngle;
-        uniform bool rotateEnabled; 
-
-        void main() {
-            vec2 uv;
-            if (rotateEnabled) {
-                float c = cos(vAngle);
-                float s = sin(vAngle);
-                vec2 centered = gl_PointCoord - 0.5;
-                vec2 rotated = vec2(
-                    c * centered.x - s * centered.y,
-                    s * centered.x + c * centered.y
-                );
-                uv = rotated + 0.5;
-            } else {
-                uv = gl_PointCoord;
-            }
-
-            vec4 texColor = texture2D( map, uv );
-            gl_FragColor = vec4( color, opacity ) * texColor;
-            
-            if (gl_FragColor.a < 0.01) discard;
-        }
-    `;
-
-    function initParticles() {
-        if (particleSystem) {
-            scene.remove(particleSystem);
-            if (particleSystem.geometry) particleSystem.geometry.dispose();
-            if (particleSystem.material) particleSystem.material.dispose();
-        }
-        
-        particleShape = document.getElementById('particle-shape').value;
-        particleCount = parseInt(document.getElementById('particle-count').value, 10);
-        particleSpeed = parseFloat(document.getElementById('particle-speed').value);
-        particleSize = parseFloat(document.getElementById('particle-size').value);
-        particleRandomRotation = document.getElementById('particle-rotate-toggle').checked;
-        
-        const geometry = new THREE.BufferGeometry();
-        const positions = new Float32Array(particleCount * 3);
-        const angles = new Float32Array(particleCount);
-        const rotationSpeeds = new Float32Array(particleCount);
-        
-        const boundsSize = PARTICLE_BOUNDS_SIZE;
-
-        for (let i = 0; i < particleCount; i++) {
-            positions[i * 3] = (Math.random() - 0.5) * boundsSize; 
-            positions[i * 3 + 1] = Math.random() * (PARTICLE_RESET_HEIGHT - FLOOR_Y_POSITION) + FLOOR_Y_POSITION; 
-            positions[i * 3 + 2] = (Math.random() - 0.5) * boundsSize; 
-            
-            if (particleRandomRotation) {
-                angles[i] = Math.random() * Math.PI * 2;
-                rotationSpeeds[i] = (Math.random() * 4.0 + 1.0) * (Math.random() < 0.5 ? 1 : -1); 
-            } else {
-                angles[i] = 0;
-                rotationSpeeds[i] = 0;
-            }
-        }
-
-        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-        geometry.setAttribute('angle', new THREE.BufferAttribute(angles, 1));
-        geometry.setAttribute('rotationSpeed', new THREE.BufferAttribute(rotationSpeeds, 1));
-
-        const texture = createParticleTexture(particleShape);
-
-        const material = new THREE.ShaderMaterial({
-            uniforms: {
-                map: { value: texture },
-                color: { value: new THREE.Color(0xffffff) },
-                opacity: { value: 0.8 },
-                time: { value: 0.0 },
-                size: { value: particleSize }, 
-                scale: { value: window.innerHeight / 2.0 },
-                rotateEnabled: { value: particleRandomRotation } 
-            },
-            vertexShader: particleVertexShader,
-            fragmentShader: particleFragmentShader,
-            transparent: true,
-            depthWrite: false,
-            blending: THREE.AdditiveBlending
-        });
-
-        particleSystem = new THREE.Points(geometry, material);
-        scene.add(particleSystem);
-        particleSystem.visible = document.getElementById('particle-toggle').checked;
-    }
-    
-    function updateParticleSize() {
-        if (!particleSystem) return;
-        particleSize = parseFloat(document.getElementById('particle-size').value);
-        particleSystem.material.uniforms.size.value = particleSize;
-    }
-
-    function updateParticles() {
-        if (!particleSystem || !particleSystem.visible) return;
-        
-        particleSystem.material.uniforms.time.value += 0.01;
-
-        const positions = particleSystem.geometry.attributes.position.array;
-        for (let i = 0; i < particleCount; i++) {
-            positions[i * 3 + 1] -= particleSpeed;
-            if (positions[i * 3 + 1] < FLOOR_Y_POSITION) {
-                positions[i * 3 + 1] = PARTICLE_RESET_HEIGHT;
-                positions[i * 3] = (Math.random() - 0.5) * PARTICLE_BOUNDS_SIZE;
-                positions[i * 3 + 2] = (Math.random() - 0.5) * PARTICLE_BOUNDS_SIZE;
-            }
-        }
-        particleSystem.geometry.attributes.position.needsUpdate = true;
-    }
-
-    // --- FLOOR LOGIC ---
-    function createFloorMesh(floorColor, floorSize) {
-        if (floorMesh) scene.remove(floorMesh);
-
-        const material = new THREE.MeshPhongMaterial({ 
-            color: new THREE.Color(floorColor), 
-            side: THREE.DoubleSide,
-            shininess: 20, 
-            specular: new THREE.Color(0x333333) 
-        });
-        
-        const geometry = new THREE.BoxGeometry(floorSize, BOX_STAGE_HEIGHT, floorSize);
-        
-        const newMesh = new THREE.Mesh(geometry, material);
-        newMesh.position.y = FLOOR_Y_POSITION - (BOX_STAGE_HEIGHT / 2);
-        newMesh.renderOrder = 0; 
-        
-        floorMesh = newMesh;
-        scene.add(floorMesh);
-    }
-
+    // --- 初期化 ---
     function init() {
         const container = document.getElementById('canvas-container');
-        const initialEnvColor = document.getElementById('env-color').value;
-        const initialFloorColor = document.getElementById('floor-base-color').value;
-        const initialFloorSize = parseFloat(document.getElementById('floor-size').value);
+        const bgColor = document.getElementById('bg-col').value;
+        
+        scn = new THREE.Scene();
+        scn.background = new THREE.Color(bgColor); 
+        // scn.fog は updFog() で設定
 
-        blurredShadowTexture = createBlurredShadowTexture();
+        cam = new THREE.PerspectiveCamera(50, container.clientWidth / container.clientHeight, 0.1, 100);
+        
+        rnd = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        rnd.setSize(container.clientWidth, container.clientHeight); 
+        rnd.setPixelRatio(window.devicePixelRatio);
+        rnd.outputEncoding = THREE.sRGBEncoding;
+        container.appendChild(rnd.domElement);
 
-        scene = new THREE.Scene();
-        scene.background = new THREE.Color(initialEnvColor); 
+        ambL = new THREE.AmbientLight(bgColor, 0.6); 
+        scn.add(ambL);
+        dirL = new THREE.DirectionalLight(0xffffff, getVal('light-int')); 
+        updDirLPos();
+        scn.add(dirL);
+        
+        // 床の作成
+        const floorGeo = new THREE.PlaneGeometry(50, 50);
+        const floorMat = new THREE.MeshBasicMaterial({ color: document.getElementById('floor-col').value, side: THREE.DoubleSide });
+        floor = new THREE.Mesh(floorGeo, floorMat);
+        floor.rotation.x = Math.PI / 2; 
+        floor.position.y = FLOOR_Y; 
+        scn.add(floor);
+        
+        // ダミーの立ち絵メッシュ
+        const dummyGeo = new THREE.PlaneGeometry(2, IMG_H);
+        const dummyMat = new THREE.MeshBasicMaterial({ color: 0xeeeeee, side: THREE.DoubleSide, transparent:true, opacity:0.5 });
+        meshes.main = new THREE.Mesh(dummyGeo, dummyMat);
+        meshes.main.position.y = IMG_H / 2 + FLOOR_Y; 
+        meshes.main.userData.isDummy = true;
+        scn.add(meshes.main);
 
-        camera = new THREE.PerspectiveCamera(75, container.clientWidth / container.clientHeight || 1, 0.1, 1000); 
-        camera.position.z = defaultCameraDistance;
-
-        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); 
-        renderer.setPixelRatio(window.devicePixelRatio);
-        renderer.setSize(container.clientWidth, container.clientHeight);
-        container.appendChild(renderer.domElement);
-        
-        // --- POST-PROCESSING SETUP ---
-        composer = new THREE.EffectComposer(renderer);
-        composer.addPass(new THREE.RenderPass(scene, camera));
-        
-        colorAdjustPass = new THREE.ShaderPass(ColorAdjustShader);
-        composer.addPass(colorAdjustPass);
-        
-        // Final pass for noise (optional, but helps with digital look)
-        // Note: Noise is hard to do efficiently via simple shader; skipping for v4.0 simplicity. 
-        // Noise adjustment will just update renderer settings if applicable.
-        
-        // --- LIGHT SETUP ---
-        ambientLight = new THREE.AmbientLight(0xffffff, 0.5); 
-        scene.add(ambientLight);
-        light = new THREE.DirectionalLight(0xffffff, 0.5); 
-        scene.add(light);
-        
-        // --- MESH SETUP ---
-        createFloorMesh(initialFloorColor, initialFloorSize); 
-        initParticles(); 
-
-        const initialMaterial = new THREE.MeshBasicMaterial({ color: 0xeeeeee, transparent: true, opacity: 0.5 });
-        const geometry = new THREE.CylinderGeometry(0.5, 0.5, STANDING_IMAGE_HEIGHT_BASE, 32);
-        imageMesh = new THREE.Mesh(geometry, initialMaterial);
-        imageMesh.userData.isDummy = true;
-        imageMesh.position.y = STANDING_IMAGE_HEIGHT_BASE / 2 + FLOOR_Y_POSITION; 
-        imageMesh.renderOrder = 2; 
-        scene.add(imageMesh);
-        
+        initPrt();
+        loadWaypoints(); // Waypointのロード
         setupEventListeners();
-        updateMeshPositions();
-        updateStageImagePositions();
-        updateEnvironment(); 
-        updatePostProcessing(); // 初期フィルター設定
-
-        document.querySelectorAll('input[type="range"]').forEach(slider => updateSliderDisplay({ target: slider }));
+        setupValueDisplays();
+        updPost();
+        updFog(); // 初期フォグを設定
         
-        animate(); 
-        onWindowResize();
-    }
-
-    function updateSliderDisplay(event) {
-        const slider = event.target;
-        const display = document.querySelector(`.value-display[data-id="${slider.id}"]`);
-        if (display) {
-            let precision = 1;
-            if(slider.id.includes('offset') || slider.id.includes('scale') || slider.id === 'particle-speed') precision = 2;
-            display.textContent = parseFloat(slider.value).toFixed(precision);
-        }
-    }
-
-    function updateShadowProperties() {
-        const globalOpacity = parseFloat(document.getElementById('global-shadow-opacity').value); 
-        const shadowScales = {
-            main: { x: parseFloat(document.getElementById('shadow-scale-main-x').value), z: parseFloat(document.getElementById('shadow-scale-main-z').value) },
-            back: { x: parseFloat(document.getElementById('shadow-scale-back-x').value), z: parseFloat(document.getElementById('shadow-scale-back-z').value) },
-            frontLeft: { x: parseFloat(document.getElementById('shadow-scale-front-left-x').value), z: parseFloat(document.getElementById('shadow-scale-front-left-z').value) },
-            frontRight: { x: parseFloat(document.getElementById('shadow-scale-front-right-x').value), z: parseFloat(document.getElementById('shadow-scale-front-right-z').value) }
-        };
-
-        const opacity = globalOpacity; 
-        const visible = opacity > 0.005; 
-
-        [[mainShadowMesh, 'main'], [backShadowMesh, 'back'], [frontLeftShadowMesh, 'frontLeft'], [frontRightShadowMesh, 'frontRight']].forEach(([shadow, type]) => {
-            if (shadow) {
-                shadow.visible = visible;
-                if (visible) shadow.material.opacity = opacity;
-                const scaleData = shadowScales[type];
-                if (scaleData) shadow.scale.set(scaleData.x, scaleData.z, 1); 
-            }
-        });
-    }
-
-    function updateImageScale(mesh, layer) {
-        if (!mesh || mesh.userData.isDummy || !mesh.userData.initialAspectRatio) return;
-        const initialAspectRatio = mesh.userData.initialAspectRatio; 
-        let scaleFactor = 1.0;
-        if (layer === 'main') scaleFactor = parseFloat(document.getElementById('main-scale').value);
-        else if (layer === 'back') scaleFactor = parseFloat(document.getElementById('back-scale').value);
-        else if (layer === 'frontLeft') scaleFactor = parseFloat(document.getElementById('front-left-scale').value);
-        else if (layer === 'frontRight') scaleFactor = parseFloat(document.getElementById('front-right-scale').value);
-
-        const baseHeight = STANDING_IMAGE_HEIGHT_BASE; 
-        const newHeight = baseHeight * scaleFactor;
-        const newWidth = (baseHeight * initialAspectRatio) * scaleFactor;
-
-        if (mesh.geometry) mesh.geometry.dispose();
-        mesh.geometry = new THREE.PlaneGeometry(newWidth, newHeight);
-        mesh.position.y = newHeight / 2 + FLOOR_Y_POSITION;
-    }
-
-    function loadAndProcessImage(file, layer) {
-        if (!file) return;
-        const loadingIndicator = document.getElementById('loading-indicator');
-        loadingIndicator.classList.remove('hidden');
+        // カメラの初期位置を設定
+        prevM.x = Math.PI; 
+        prevM.y = Math.PI / 2; 
+        target.y = 0; 
+        updCamPos();
         
-        const loader = new THREE.TextureLoader();
-        loader.load(URL.createObjectURL(file), (texture) => {
-            loadingIndicator.classList.add('hidden');
-            const img = texture.image;
-            const initialAspectRatio = img.width / img.height;
-            
-            let scaleFactor = 1.0;
-            if (layer === 'main') scaleFactor = parseFloat(document.getElementById('main-scale').value);
-            else if (layer === 'back') scaleFactor = parseFloat(document.getElementById('back-scale').value);
-            else if (layer === 'frontLeft') scaleFactor = parseFloat(document.getElementById('front-left-scale').value);
-            else if (layer === 'frontRight') scaleFactor = parseFloat(document.getElementById('front-right-scale').value);
-
-            const height = STANDING_IMAGE_HEIGHT_BASE * scaleFactor;
-            const width = (STANDING_IMAGE_HEIGHT_BASE * initialAspectRatio) * scaleFactor;
-
-            let targetMesh, targetShadowMesh, renderOrder;
-            if (layer === 'main') { targetMesh = imageMesh; targetShadowMesh = mainShadowMesh; renderOrder = 2; }
-            else if (layer === 'back') { targetMesh = backImageMesh; targetShadowMesh = backShadowMesh; renderOrder = 1; }
-            else if (layer === 'frontLeft') { targetMesh = frontLeftImageMesh; targetShadowMesh = frontLeftShadowMesh; renderOrder = 3; }
-            else { targetMesh = frontRightImageMesh; targetShadowMesh = frontRightShadowMesh; renderOrder = 3; }
-
-            if (targetMesh) {
-                scene.remove(targetMesh);
-                if (targetMesh.geometry) targetMesh.geometry.dispose();
-                if (targetMesh.material) targetMesh.material.dispose();
-                if (targetMesh.userData.standardMaterial) targetMesh.userData.standardMaterial.dispose();
-                if (targetMesh.userData.basicMaterial) targetMesh.userData.basicMaterial.dispose();
-            }
-            if (targetShadowMesh) {
-                scene.remove(targetShadowMesh);
-                targetShadowMesh.geometry.dispose();
-                targetShadowMesh.material.dispose();
-            }
-
-            const standardMaterial = new THREE.MeshStandardMaterial({ map: texture, transparent: true, side: THREE.DoubleSide, alphaTest: 0.01 });
-            const basicMaterial = new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide, alphaTest: 0.01 });
-            const isLightOn = document.getElementById('light-toggle').checked;
-            
-            const newMesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), isLightOn ? standardMaterial : basicMaterial);
-            newMesh.renderOrder = renderOrder;
-            newMesh.position.y = height / 2 + FLOOR_Y_POSITION;
-            newMesh.userData = { standardMaterial, basicMaterial, initialAspectRatio, isDummy: false };
-
-            const shadowMat = new THREE.MeshBasicMaterial({ map: blurredShadowTexture, transparent: true, side: THREE.DoubleSide, opacity: 0.4, alphaTest: 0.001 });
-            const newShadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), shadowMat);
-            newShadow.rotation.x = -Math.PI / 2;
-            newShadow.position.y = FLOOR_Y_POSITION + 0.005;
-            newShadow.renderOrder = 0;
-            scene.add(newShadow);
-
-            if (layer === 'main') { 
-                imageMesh = newMesh; mainShadowMesh = newShadow; 
-                newMesh.rotation.y = parseFloat(document.getElementById('standing-image-rotation-y').value) * (Math.PI/180); 
-            }
-            else if (layer === 'back') { backImageMesh = newMesh; backShadowMesh = newShadow; }
-            else if (layer === 'frontLeft') { frontLeftImageMesh = newMesh; frontLeftShadowMesh = newShadow; }
-            else { frontRightImageMesh = newMesh; frontRightShadowMesh = newShadow; }
-
-            scene.add(newMesh);
-            
-            updateMeshPositions();
-            updateStageImagePositions();
-            updateShadowProperties();
-        });
+        animate();
     }
 
-    function updateMeshPositions() {
-        const axisX = parseFloat(document.getElementById('axis-x-offset').value);
-        const axisZ = parseFloat(document.getElementById('z-offset').value);
-        if (imageMesh && !imageMesh.userData.isDummy) {
-            imageMesh.position.x = axisX; imageMesh.position.z = axisZ;
-            imageMesh.rotation.y = parseFloat(document.getElementById('standing-image-rotation-y').value) * (Math.PI/180);
-        }
-        if (mainShadowMesh) { mainShadowMesh.position.x = axisX; mainShadowMesh.position.z = axisZ; }
-    }
+    // --- Fog (空気遠近法) の更新 (濃さスライダーに統合) ---
+    function updFog() {
+        const isFogOn = document.getElementById('fog-sw').checked;
+        const bgColor = scn.background.getHex();
 
-    function updateStageImagePositions() {
-        const updatePos = (mesh, shadow, xId, zId) => {
-            const x = parseFloat(document.getElementById(xId).value);
-            const z = parseFloat(document.getElementById(zId).value);
-            if (mesh) { mesh.position.x = x; mesh.position.z = z; }
-            if (shadow) { shadow.position.x = x; shadow.position.z = z; }
-        };
-        updatePos(backImageMesh, backShadowMesh, 'back-x-offset', 'back-z-offset');
-        updatePos(frontLeftImageMesh, frontLeftShadowMesh, 'front-left-x-offset', 'front-left-z-offset');
-        updatePos(frontRightImageMesh, frontRightShadowMesh, 'front-right-x-offset', 'front-right-z-offset');
-    }
+        if (isFogOn) {
+            const near = 5.0; // 固定の開始点
+            // 密度スライダー (0-100) を使って far の値を計算。
+            // 密度が高い(100)ほど far は小さく(濃く)、密度が低い(0)ほど far は大きく(薄く)なる。
+            const density = getVal('fog-density');
+            // density=0 -> far=55.0 (薄い)
+            // density=100 -> far=5.0 (濃い)
+            const far = 55.0 - (density / 100) * 50.0; 
 
-    function updateEnvironment() {
-        const isLightOn = document.getElementById('light-toggle').checked;
-        const intensity = parseFloat(document.getElementById('light-intensity').value);
-        const lightColor = document.getElementById('main-light-color').value;
-        const envColor = document.getElementById('env-color').value;
-        const floorColor = document.getElementById('floor-base-color').value;
-        const floorSize = parseFloat(document.getElementById('floor-size').value);
-        
-        const lightPosX = parseFloat(document.getElementById('light-position-x').value);
-        const lightPosY = parseFloat(document.getElementById('light-position-y').value);
-        const lightPosZ = parseFloat(document.getElementById('light-position-z').value);
-
-        if (light) {
-            light.visible = isLightOn;
-            light.intensity = intensity;
-            light.color.set(lightColor);
-            light.position.set(lightPosX, lightPosY, lightPosZ); 
-            
-            [imageMesh, backImageMesh, frontLeftImageMesh, frontRightImageMesh].forEach(m => {
-                if (m && !m.userData.isDummy) m.material = isLightOn ? m.userData.standardMaterial : m.userData.basicMaterial;
-            });
-        }
-
-        if (scene) {
-             scene.background = new THREE.Color(envColor);
-             ambientLight.color.set(0xffffff); 
-             ambientLight.intensity = isLightOn ? 0.5 : 1.0; 
-        }
-        
-        if (floorMesh) {
-            if (floorMesh.material) floorMesh.material.color.set(floorColor);
-            
-            const currentSize = floorMesh.geometry.parameters.width;
-            if (currentSize !== floorSize) {
-                createFloorMesh(floorColor, floorSize);
+            if (!scn.fog) {
+                scn.fog = new THREE.Fog(bgColor, near, far);
+            } else {
+                scn.fog.color.setHex(bgColor);
+                scn.fog.near = near;
+                scn.fog.far = far;
             }
         } else {
-             createFloorMesh(floorColor, floorSize);
+            // FogがOFFの場合、シーンから除去
+            scn.fog = null;
         }
     }
-    
-    function updatePostProcessing() {
-        const saturation = parseFloat(document.getElementById('post-saturation').value);
-        const contrast = parseFloat(document.getElementById('post-contrast').value);
-        const temperature = parseFloat(document.getElementById('post-temperature').value);
-        const noise = parseFloat(document.getElementById('post-noise').value); // Noise is simple, will update
+
+
+    // --- パーティクルシステム (省略なし) ---
+    const getPrtTexture = () => {
+        const canvas = document.createElement('canvas');
+        const size = 64; 
+        canvas.width = size; canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const radius = size / 2;
+        const center = size / 2;
         
-        if (colorAdjustPass) {
-            colorAdjustPass.uniforms['saturation'].value = saturation;
-            colorAdjustPass.uniforms['contrast'].value = contrast;
-            colorAdjustPass.uniforms['temperature'].value = temperature;
+        const gradient = ctx.createRadialGradient(center, center, 0, center, center, radius);
+        gradient.addColorStop(0, 'rgba(255, 255, 255, 1)'); 
+        gradient.addColorStop(0.7, 'rgba(255, 255, 255, 0.8)'); 
+        gradient.addColorStop(1, 'rgba(255, 255, 255, 0)'); 
+        
+        ctx.beginPath(); 
+        ctx.arc(center, center, radius, 0, Math.PI*2);
+        ctx.fillStyle = gradient;
+        ctx.fill(); 
+
+        return new THREE.CanvasTexture(canvas);
+    };
+
+    function initPrt() {
+        const count = 5000;
+        prtGeo = new THREE.BufferGeometry();
+        const positions = new Float32Array(count * 3);
+        const sizes = new Float32Array(count);
+        const randoms = new Float32Array(count * 3); 
+
+        for(let i=0; i<count; i++) {
+            positions[i*3] = (Math.random() - 0.5) * 20; 
+            positions[i*3+1] = Math.random() * 20 - 5;   
+            positions[i*3+2] = (Math.random() - 0.5) * 20; 
+            
+            sizes[i] = Math.random();
+            randoms[i*3] = Math.random(); randoms[i*3+1] = Math.random(); randoms[i*3+2] = Math.random();
         }
+
+        prtGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        prtGeo.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+        prtGeo.setAttribute('random', new THREE.BufferAttribute(randoms, 3));
+
+        prtMat = new THREE.PointsMaterial({
+            size: getVal('prt-size'),
+            vertexColors: false, 
+            color: new THREE.Color(0xffffff),
+            map: getPrtTexture(),
+            transparent: true,
+            opacity: 0.9,
+            depthWrite: false, 
+            depthTest: false,  
+            blending: THREE.AdditiveBlending,
+            sizeAttenuation: true
+        });
         
-        // Simple noise implementation via renderer alpha, though usually done via shader
-        renderer.domElement.style.filter = noise > 0 ? `url(#noise-filter)` : 'none';
-        
-        // This is not a real noise filter, just a simple effect demo.
-        // For actual noise, a dedicated shader is required, but let's keep it simple for v4.0.
-        // We'll update renderer alpha for a slight film look if noise is set.
-        renderer.domElement.style.opacity = 1.0 - (noise * 0.5); 
+        prtSys = new THREE.Points(prtGeo, prtMat);
+        prtSys.renderOrder = 9999;
+        scn.add(prtSys);
     }
 
-    function savePreset(slot) {
-        // Save Camera
-        const camData = {
-            spherical: { radius: spherical.radius, phi: spherical.phi, theta: spherical.theta },
-            target: { x: targetPosition.x, y: targetPosition.y, z: targetPosition.z }
-        };
-
-        // Save Main Character Position/Rotation
-        const charData = {
-            rotY: parseFloat(document.getElementById('standing-image-rotation-y').value),
-            posX: parseFloat(document.getElementById('axis-x-offset').value),
-            posZ: parseFloat(document.getElementById('z-offset').value),
-        };
-
-        // Save Light Position/Color/Intensity
-        const lightData = {
-            intensity: parseFloat(document.getElementById('light-intensity').value),
-            color: document.getElementById('main-light-color').value,
-            posX: parseFloat(document.getElementById('light-position-x').value),
-            posY: parseFloat(document.getElementById('light-position-y').value),
-            posZ: parseFloat(document.getElementById('light-position-z').value),
-        };
-        
-        // Save Post Effects
-        const postData = {
-            saturation: parseFloat(document.getElementById('post-saturation').value),
-            contrast: parseFloat(document.getElementById('post-contrast').value),
-            temperature: parseFloat(document.getElementById('post-temperature').value),
-            noise: parseFloat(document.getElementById('post-noise').value),
-        };
-
-        scenePresets[slot] = { camera: camData, character: charData, light: lightData, post: postData };
-        localStorage.setItem('yumekawa_stage_presets', JSON.stringify(scenePresets));
-        console.log(`Preset ${slot} saved!`);
-        document.querySelector(`button[data-slot="${slot}"][data-action="save"]`).textContent = `SAVED ${slot}！`;
-        setTimeout(() => {
-            document.querySelector(`button[data-slot="${slot}"][data-action="save"]`).textContent = `${slot}. 保存 (Save)`;
-        }, 1000);
-    }
-    
-    function loadPreset(slot) {
-        const preset = scenePresets[slot];
-        if (!preset) {
-            alert(`プリセット ${slot} が見つかりません。保存してからロードしてください。`);
+    function updPrt() {
+        if(!prtSys || !document.getElementById('prt-sw').checked) {
+            if(prtSys) prtSys.visible = false;
             return;
         }
-
-        // Load Camera
-        spherical = new THREE.Spherical(preset.camera.spherical.radius, preset.camera.spherical.phi, preset.camera.spherical.theta);
-        targetPosition.set(preset.camera.target.x, preset.camera.target.y, preset.camera.target.z);
-        camera.position.setFromSpherical(spherical).add(targetPosition);
-        camera.lookAt(targetPosition);
-
-        // Load Main Character
-        document.getElementById('standing-image-rotation-y').value = preset.character.rotY;
-        document.getElementById('axis-x-offset').value = preset.character.posX;
-        document.getElementById('z-offset').value = preset.character.posZ;
-
-        // Load Light
-        document.getElementById('light-intensity').value = preset.light.intensity;
-        document.getElementById('main-light-color').value = preset.light.color;
-        document.getElementById('light-position-x').value = preset.light.posX;
-        document.getElementById('light-position-y').value = preset.light.posY;
-        document.getElementById('light-position-z').value = preset.light.posZ;
+        prtSys.visible = true;
         
-        // Load Post Effects
-        document.getElementById('post-saturation').value = preset.post.saturation;
-        document.getElementById('post-contrast').value = preset.post.contrast;
-        document.getElementById('post-temperature').value = preset.post.temperature;
-        document.getElementById('post-noise').value = preset.post.noise;
-
-        // Update all elements
-        updateMeshPositions();
-        updateEnvironment();
-        updatePostProcessing();
-        document.querySelectorAll('input[type="range"]').forEach(slider => updateSliderDisplay({ target: slider }));
+        const positions = prtGeo.attributes.position.array;
+        const randoms = prtGeo.attributes.random.array;
+        const numToShow = getVal('prt-num');
+        const spdBase = getVal('prt-spd');
         
-        document.querySelector(`button[data-slot="${slot}"][data-action="load"]`).textContent = `LOADED ${slot}！`;
-        setTimeout(() => {
-            document.querySelector(`button[data-slot="${slot}"][data-action="load"]`).textContent = `${slot}. 読込 (Load)`;
-        }, 1000);
+        prtGeo.setDrawRange(0, numToShow);
+        prtMat.size = getVal('prt-size'); 
+
+        for(let i=0; i<numToShow; i++) {
+            let y = positions[i*3+1];
+            const spd = spdBase * (1 + randoms[i*3]);
+            y -= spd;
+            positions[i*3] += Math.sin(Date.now() * 0.001 + randoms[i*3]*10) * 0.01;
+            if (y < -5) y = 15; 
+            positions[i*3+1] = y;
+        }
+        prtGeo.attributes.position.needsUpdate = true;
     }
 
-    function onWindowResize() {
-        const container = document.getElementById('canvas-container');
-        const width = container.clientWidth;
-        const height = container.clientHeight;
+    // --- カメラワーク機能 ---
+
+    // UI生成
+    function createWaypointButtons() {
+        const container = document.getElementById('waypoint-buttons');
+        container.innerHTML = '';
+        const labels = ['A', 'B', 'C', 'D', 'E'];
         
-        camera.aspect = width / height;
-        camera.updateProjectionMatrix();
-        renderer.setSize(width, height);
+        labels.forEach((label, index) => {
+            const isEmpty = waypoints[index] === undefined;
+            
+            const btnContainer = document.createElement('div');
+            btnContainer.className = 'flex flex-col space-y-1';
+
+            // 1. Move Button (Load)
+            const moveBtn = document.createElement('button');
+            // !py-1 を追加して、3つのボタンが入るスペースを確保
+            moveBtn.className = `waypoint-btn waypoint-move !py-1`; 
+            moveBtn.textContent = `▶️ ${label}`;
+            moveBtn.title = 'カメラを地点まで移動 (3秒)';
+            moveBtn.disabled = isEmpty;
+            moveBtn.classList.toggle('waypoint-empty', isEmpty);
+            moveBtn.onclick = () => { 
+                if (isAutoPilot) toggleAutoPilot(false);
+                if (!isEmpty) moveToWaypoint(index); 
+            };
+            
+            // 2. Save Button (Save/Replace)
+            const saveBtn = document.createElement('button');
+            saveBtn.className = `waypoint-btn waypoint-save !py-1 !px-0.5 !text-[0.6rem]`;
+            saveBtn.textContent = isEmpty ? 'SAVE' : 'REPLACE';
+            saveBtn.title = isEmpty ? `現在のカメラ位置を${label}地点に保存` : `現在のカメラ位置で${label}地点を上書き`;
+            saveBtn.onclick = () => { 
+                if (isAutoPilot) toggleAutoPilot(false);
+                saveWaypoint(index); 
+            };
+            
+            // 3. Delete Button (Delete)
+            const deleteBtn = document.createElement('button');
+            // ここでCSSクラスを適用: ピンク系に再修正
+            deleteBtn.className = `waypoint-btn waypoint-delete !py-1 !px-0.5 !text-[0.6rem] ${isEmpty ? 'opacity-50 cursor-not-allowed' : ''}`;
+            deleteBtn.textContent = 'DELETE'; 
+            deleteBtn.title = isEmpty ? 'このスロットは空です' : `${label}地点を削除`;
+            deleteBtn.disabled = isEmpty;
+            deleteBtn.onclick = () => { 
+                if (!isEmpty) deleteWaypoint(index); 
+            };
+            
+            btnContainer.appendChild(moveBtn);
+            btnContainer.appendChild(saveBtn);
+            btnContainer.appendChild(deleteBtn);
+            container.appendChild(btnContainer);
+        });
+    }
+
+    // 地点データを取得
+    function getCurrentCamState() {
+        return {
+            x: prevM.x, y: prevM.y, dist: camDist,
+            tgtX: target.x, tgtY: target.y, tgtZ: target.z
+        };
+    }
+    
+    // 地点データに現在のカメラ設定を反映
+    function applyCamState(state) {
+        prevM.x = state.x; prevM.y = state.y; camDist = state.dist;
+        target.set(state.tgtX, state.tgtY, state.tgtZ);
+        updCamPos();
+    }
+
+    // 地点保存
+    function saveWaypoint(index) {
+        waypoints[index] = getCurrentCamState();
+        localStorage.setItem(WAYPOINT_KEY, JSON.stringify(waypoints));
+        createWaypointButtons();
+        console.log(`[CameraWork] Waypoint ${index} Saved. Total: ${waypoints.filter(w => w !== undefined).length} points.`);
+        updateAutoPilotButton();
+    }
+
+    // 地点削除
+    function deleteWaypoint(index) {
+        if (!waypoints[index]) return;
         
-        if (composer) {
-            composer.setSize(width, height);
+        // ウェイポイントを削除 (undefined に設定してインデックスを維持)
+        waypoints[index] = undefined; 
+        
+        // localStorageを更新
+        localStorage.setItem(WAYPOINT_KEY, JSON.stringify(waypoints));
+        
+        // ボタンを再描画
+        createWaypointButtons();
+        
+        // 自動再生中なら停止
+        if (isAutoPilot) toggleAutoPilot(false);
+        
+        console.log(`[CameraWork] Waypoint ${index} Deleted.`);
+        updateAutoPilotButton(); // ボタンの状態を更新
+    }
+
+    // 地点ロード (初期化時)
+    function loadWaypoints() {
+        const json = localStorage.getItem(WAYPOINT_KEY);
+        waypoints = json ? JSON.parse(json).slice(0, MAX_WAYPOINTS) : [];
+        createWaypointButtons();
+    }
+    
+    // 地点へ移動開始
+    function moveToWaypoint(index) {
+        if (!waypoints[index]) return;
+
+        // 始点と終点のカメラ状態を設定
+        startCamState = getCurrentCamState();
+        endCamState = waypoints[index];
+        
+        // 角度補間時のジャンプを防ぐため、角度を正規化 (360度回転して近い方を選ぶ)
+        endCamState.x = normalizeAngle(endCamState.x, startCamState.x);
+        
+        animationStartTime = Date.now();
+        isAnimatingCamera = true;
+        currentWaypointIndex = index;
+    }
+
+    // 角度を補間しやすいように正規化するヘルパー関数
+    function normalizeAngle(endAngle, startAngle) {
+        // -PI < diff < PI の範囲にする
+        let diff = endAngle - startAngle;
+        while (diff > Math.PI) {
+            endAngle -= 2 * Math.PI;
+            diff = endAngle - startAngle;
+        }
+        while (diff < -Math.PI) {
+            endAngle += 2 * Math.PI;
+            diff = endAngle - startAngle;
+        }
+        return endAngle;
+    }
+
+    // カメラ移動のアニメーション更新
+    function updateCameraAnimation() {
+        if (!isAnimatingCamera) return;
+
+        const elapsed = Date.now() - animationStartTime;
+        let t = Math.min(1, elapsed / animationDuration); // 補間率 (0.0 to 1.0)
+        
+        // 滑らかに開始・終了させるための Smoothstep イージング
+        const smoothT = t * t * (3 - 2 * t); 
+
+        // 角度を補間
+        prevM.x = THREE.MathUtils.lerp(startCamState.x, endCamState.x, smoothT);
+        prevM.y = THREE.MathUtils.lerp(startCamState.y, endCamState.y, smoothT);
+
+        // 距離を補間
+        camDist = THREE.MathUtils.lerp(startCamState.dist, endCamState.dist, smoothT);
+
+        // ターゲット位置を補間
+        target.x = THREE.MathUtils.lerp(startCamState.tgtX, endCamState.tgtX, smoothT);
+        target.y = THREE.MathUtils.lerp(startCamState.tgtY, endCamState.tgtY, smoothT);
+        target.z = THREE.MathUtils.lerp(startCamState.tgtZ, endCamState.tgtZ, smoothT);
+
+        updCamPos();
+
+        if (t >= 1) {
+            isAnimatingCamera = false;
+            // アニメーション完了後、自動再生中であれば次の地点へ移動
+            if (isAutoPilot) {
+                setTimeout(moveToNextWaypoint, 1000); // 1秒間静止
+            }
+        }
+    }
+    
+    // 次のWaypointへ移動 (自動再生用)
+    function moveToNextWaypoint() {
+        const availableWaypoints = waypoints.filter(w => w !== undefined);
+        
+        if (!isAutoPilot || availableWaypoints.length < 2) {
+            toggleAutoPilot(false); // 停止
+            return;
         }
         
-        if (particleSystem && particleSystem.material.uniforms) {
-            particleSystem.material.uniforms.scale.value = height / 2.0; 
+        // 現在のインデックスをウェイポイントリストの中で探す
+        let currentIdx = availableWaypoints.findIndex(w => w === waypoints[currentWaypointIndex]);
+        if (currentIdx === -1) currentIdx = 0; 
+
+        // 次のインデックスへ
+        const nextIdx = (currentIdx + 1) % availableWaypoints.length;
+        const nextWaypoint = availableWaypoints[nextIdx];
+        
+        // 元の waypoints 配列内のインデックスに戻す
+        currentWaypointIndex = waypoints.indexOf(nextWaypoint);
+        
+        if (currentWaypointIndex !== -1) {
+            moveToWaypoint(currentWaypointIndex);
+        } else {
+            // 予期せぬエラーの場合も停止
+            toggleAutoPilot(false);
         }
     }
 
+    // 自動再生 ON/OFF
+    function toggleAutoPilot(forceState = undefined) {
+        const availableWaypoints = waypoints.filter(w => w !== undefined);
+        const shouldTurnOn = forceState === undefined ? !isAutoPilot : forceState;
+
+        if (shouldTurnOn) {
+            if (availableWaypoints.length < 2) {
+                console.warn("[CameraWork] 自動再生を開始するには、最低2つの地点を登録してください。");
+                isAutoPilot = false; // 強制OFF
+                updateAutoPilotButton();
+                return;
+            }
+            
+            isAutoPilot = true;
+            updateAutoPilotButton();
+            
+            // 現在のカメラ状態が登録地点にあるか探し、見つからなければ最初の地点から開始
+            const initialIdx = waypoints.findIndex(w => w !== undefined);
+            currentWaypointIndex = initialIdx !== -1 ? initialIdx : 0;
+
+            if (waypoints[currentWaypointIndex]) {
+                moveToWaypoint(currentWaypointIndex);
+            } else {
+                // 地点がない場合は自動再生を強制停止
+                isAutoPilot = false;
+                updateAutoPilotButton();
+            }
+
+        } else {
+            isAutoPilot = false;
+            isAnimatingCamera = false;
+            updateAutoPilotButton();
+            console.log("[CameraWork] 自動再生を停止しました。");
+        }
+    }
+
+    function updateAutoPilotButton() {
+        const btn = document.getElementById('autopilot-toggle');
+        const text = document.getElementById('autopilot-text');
+        const availableWaypoints = waypoints.filter(w => w !== undefined).length;
+        
+        if (isAutoPilot) {
+            text.textContent = '⏸️ 自動再生 ON';
+            btn.classList.add('bg-yume-pink', 'text-white');
+            btn.classList.remove('bg-pink-100', 'text-yume-pink');
+        } else {
+            text.textContent = availableWaypoints < 2 ? '⚠️ 2地点以上必要' : '▶️ 自動再生 OFF';
+            btn.classList.remove('bg-yume-pink', 'text-white');
+            btn.classList.add('bg-pink-100', 'text-yume-pink');
+        }
+    }
+
+
+    // --- イベントリスナー設定 ---
     function setupEventListeners() {
-        ['file-upload', 'back-file-upload', 'front-left-file-upload', 'front-right-file-upload'].forEach(id => {
-            document.getElementById(id).addEventListener('change', (e) => {
-                const layer = id === 'file-upload' ? 'main' : id === 'back-file-upload' ? 'back' : id === 'front-left-file-upload' ? 'frontLeft' : 'frontRight';
-                loadAndProcessImage(e.target.files[0], layer);
+        document.getElementById('file-upload').addEventListener('change', (e) => loadIm(e.target.files[0], 'main'));
+        document.getElementById('bg-file').addEventListener('change', (e) => loadIm(e.target.files[0], 'back'));
+        document.getElementById('fl-file').addEventListener('change', (e) => loadIm(e.target.files[0], 'frontLeft'));
+        document.getElementById('fr-file').addEventListener('change', (e) => loadIm(e.target.files[0], 'frontRight'));
+
+        // UI操作でアニメーションを停止させる
+        const stopAutopilot = () => { if (isAutoPilot) toggleAutoPilot(false); isAnimatingCamera = false; };
+        // fog-nearとfog-farをfog-densityに置き換え
+        ['img-rotY', 'img-x-off', 'z-off', 'main-scale', 'bg-x', 'back-z-off', 'bg-scale', 'fl-x', 'fl-z', 'fl-scale', 'fr-x', 'fr-z', 'fr-scale', 'light-x', 'light-y', 'light-z', 'bg-col', 'floor-col', 'light-col', 'light-int', 'post-saturation', 'post-contrast', 'post-temperature', 'fog-density'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.addEventListener('input', stopAutopilot); 
+        });
+
+
+        ['img-rotY', 'img-x-off', 'z-off', 'main-scale'].forEach(id => document.getElementById(id).addEventListener('input', updMeshT));
+        ['bg-x', 'back-z-off', 'bg-scale'].forEach(id => document.getElementById(id).addEventListener('input', updMeshT));
+        ['fl-x', 'fl-z', 'fl-scale'].forEach(id => document.getElementById(id).addEventListener('input', updMeshT));
+        ['fr-x', 'fr-z', 'fr-scale'].forEach(id => document.getElementById(id).addEventListener('input', updMeshT));
+
+        document.getElementById('bg-col').addEventListener('input', (e) => {
+            scn.background.set(e.target.value);
+            ambL.color.set(e.target.value);
+            updFog(); // 背景色が変わったらFogも更新
+        });
+        document.getElementById('floor-col').addEventListener('input', (e) => floor.material.color.set(e.target.value));
+        
+        document.getElementById('light-sw').addEventListener('change', (e) => updMatL(e.target.checked));
+        document.getElementById('light-col').addEventListener('input', (e) => dirL.color.set(e.target.value));
+        document.getElementById('light-int').addEventListener('input', (e) => dirL.intensity = parseFloat(e.target.value));
+        ['light-x', 'light-y', 'light-z'].forEach(id => document.getElementById(id).addEventListener('input', updDirLPos));
+
+        ['post-saturation', 'post-contrast', 'post-temperature'].forEach(id => {
+            document.getElementById(id).addEventListener('input', updPost);
+        });
+
+        // --- Fogコントロールのイベントリスナーを更新 (濃さスライダーに変更) ---
+        document.getElementById('fog-sw').addEventListener('change', () => {
+            stopAutopilot();
+            updFog();
+        });
+        const fogDensityEl = document.getElementById('fog-density');
+        if (fogDensityEl) {
+            // スライダーを動かした時
+            fogDensityEl.addEventListener('input', () => {
+                stopAutopilot();
+                updFog();
             });
-        });
-
-        document.querySelectorAll('input[type="range"]').forEach(slider => {
-            slider.addEventListener('input', (e) => {
-                updateSliderDisplay(e);
-                const id = slider.id;
-                if (['standing-image-rotation-y', 'axis-x-offset', 'z-offset'].includes(id)) updateMeshPositions();
-                else if (id.includes('offset')) updateStageImagePositions();
-                else if (id === 'main-scale') { updateImageScale(imageMesh, 'main'); updateMeshPositions(); }
-                else if (id === 'back-scale') { updateImageScale(backImageMesh, 'back'); updateStageImagePositions(); }
-                else if (id === 'front-left-scale') { updateImageScale(frontLeftImageMesh, 'frontLeft'); updateStageImagePositions(); }
-                else if (id === 'front-right-scale') { updateImageScale(frontRightImageMesh, 'frontRight'); updateStageImagePositions(); }
-                else if (['light-intensity', 'floor-size', 'env-color', 'floor-base-color', 'main-light-color', 'light-position-x', 'light-position-y', 'light-position-z'].includes(id)) updateEnvironment();
-                else if (id.includes('shadow')) updateShadowProperties();
-                else if (id === 'particle-speed') particleSpeed = parseFloat(e.target.value);
-                else if (id === 'particle-size') updateParticleSize(); 
-                else if (id === 'particle-count') { particleCount = parseInt(e.target.value); initParticles(); }
-                // --- NEW: Post Processing ---
-                else if (id.startsWith('post-')) updatePostProcessing();
+            // スライダーを離した時 (change)
+            fogDensityEl.addEventListener('change', () => {
+                stopAutopilot();
+                updFog();
             });
+        }
+
+
+        document.querySelectorAll('.preset-button').forEach(btn => {
+            btn.addEventListener('click', (e) => hdlPreset(e.target.dataset.slot, e.target.dataset.action));
         });
 
-        document.getElementById('light-toggle').addEventListener('change', updateEnvironment);
-        ['main-light-color', 'env-color', 'floor-base-color'].forEach(id => document.getElementById(id).addEventListener('input', updateEnvironment));
-        
-        document.getElementById('particle-toggle').addEventListener('change', (e) => { if(particleSystem) particleSystem.visible = e.target.checked; });
-        document.getElementById('particle-shape').addEventListener('change', initParticles);
-        document.getElementById('particle-rotate-toggle').addEventListener('change', initParticles); 
-        
-        // --- NEW: Preset Buttons ---
-        document.getElementById('preset-buttons').addEventListener('click', (e) => {
-            const button = e.target.closest('button');
-            if (!button) return;
-            const slot = button.dataset.slot;
-            const action = button.dataset.action;
-            if (action === 'save') { savePreset(slot); }
-            else if (action === 'load') { loadPreset(slot); }
-        });
-        
-        document.getElementById('toggle-controls').addEventListener('click', () => {
-            const panel = document.getElementById('controls-panel');
-            const iconUp = document.getElementById('toggle-icon-up');
-            const iconDown = document.getElementById('toggle-icon-down');
-            panel.classList.toggle('panel-closed');
-            iconUp.classList.toggle('hidden');
-            iconDown.classList.toggle('hidden');
-            setTimeout(onWindowResize, 400); 
-        });
+        document.getElementById('autopilot-toggle').addEventListener('click', () => toggleAutoPilot());
 
+
+        const canvasWrapper = document.getElementById('canvas-wrapper');
+        
+        canvasWrapper.addEventListener('mousedown', onMouseDown);
+        document.addEventListener('mousemove', onMouseMove);
+        document.addEventListener('mouseup', onMouseUp);
+        canvasWrapper.addEventListener('wheel', onMouseWheel);
+        
+        canvasWrapper.addEventListener('touchstart', onTouchStart, {passive: false});
+        canvasWrapper.addEventListener('touchmove', onTouchMove, {passive: false});
+        document.addEventListener('touchend', onTouchEnd); 
+        
+        document.addEventListener('keydown', e => { if(e.key === 'Shift') { isPan = true; document.body.classList.add('panning-cursor'); }});
+        document.addEventListener('keyup', e => { if(e.key === 'Shift') { isPan = false; document.body.classList.remove('panning-cursor'); }});
+        
         window.addEventListener('resize', onWindowResize);
 
-        const container = document.getElementById('canvas-container');
-        const handleMove = (dx, dy) => {
-            if (isPanning) {
-                const distance = camera.position.distanceTo(targetPosition);
-                const panFactor = distance * panSpeed;
-                const right = new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion);
-                const up = new THREE.Vector3(0,1,0).applyQuaternion(camera.quaternion);
-                targetPosition.add(right.multiplyScalar(-dx * panFactor)).add(up.multiplyScalar(dy * panFactor));
-            } else if (isDragging) {
-                spherical.theta -= dx * rotationSpeed;
-                spherical.phi += dy * rotationSpeed;
-                spherical.phi = Math.max(0.1, Math.min(Math.PI - 0.1, spherical.phi));
-            }
-            camera.position.setFromSpherical(spherical).add(targetPosition);
-            camera.lookAt(targetPosition);
-        };
-
-        container.addEventListener('mousedown', e => {
-            if(e.shiftKey) isPanning = true; else isDragging = true;
-            previousMousePosition = { x: e.clientX, y: e.clientY };
-            container.classList.add('panning-cursor');
+        const toggleBtn = document.getElementById('toggle-controls');
+        const panel = document.getElementById('controls-panel');
+        toggleBtn.addEventListener('click', () => {
+            panel.classList.toggle('panel-hidden');
+            document.getElementById('toggle-icon-up').classList.toggle('hidden');
+            document.getElementById('toggle-icon-down').classList.toggle('hidden');
         });
-        window.addEventListener('mousemove', e => {
-            if (!isDragging && !isPanning) return;
-            handleMove(e.clientX - previousMousePosition.x, e.clientY - previousMousePosition.y);
-            previousMousePosition = { x: e.clientX, y: e.clientY };
+    }
+    
+    function setupValueDisplays() {
+        document.querySelectorAll('input[type=range]').forEach(input => {
+            input.addEventListener('input', () => updVal(input));
+            updVal(input); // 初期値の表示
         });
-        window.addEventListener('mouseup', () => { isDragging = false; isPanning = false; container.classList.remove('panning-cursor'); });
-        container.addEventListener('wheel', e => {
-            e.preventDefault();
-            spherical.radius = Math.max(1, Math.min(100, spherical.radius + e.deltaY * 0.01));
-            camera.position.setFromSpherical(spherical).add(targetPosition);
-            camera.lookAt(targetPosition);
-        });
-
-        let pinchStartDist = null;
-        container.addEventListener('touchstart', e => {
-            e.preventDefault();
-            if (e.touches.length === 1) {
-                isDragging = true; isPanning = false;
-                previousMousePosition = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-            } else if (e.touches.length === 2) {
-                isPanning = true; isDragging = false;
-                pinchStartDist = Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
-                previousMousePosition = { x: (e.touches[0].clientX+e.touches[1].clientX)/2, y: (e.touches[0].clientY+e.touches[1].clientY)/2 };
-            }
-        }, {passive: false});
-        
-        container.addEventListener('touchmove', e => {
-            e.preventDefault();
-            if (e.touches.length === 1 && isDragging) {
-                handleMove(e.touches[0].clientX - previousMousePosition.x, e.touches[0].clientY - previousMousePosition.y);
-                previousMousePosition = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-            } else if (e.touches.length === 2 && isPanning && pinchStartDist) {
-                const dist = Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
-                const cx = (e.touches[0].clientX+e.touches[1].clientX)/2;
-                const cy = (e.touches[0].clientY+e.touches[1].clientY)/2;
-                handleMove((cx - previousMousePosition.x)*3, (cy - previousMousePosition.y)*3); 
-                spherical.radius = Math.max(1, Math.min(100, spherical.radius - (dist - pinchStartDist) * 0.02)); 
-                previousMousePosition = { x: cx, y: cy };
-                pinchStartDist = dist;
-            }
-        }, {passive: false});
-        container.addEventListener('touchend', () => { isPanning = false; isPanning = false; pinchStartDist = null; });
     }
 
-    function animate() {
-        requestAnimationFrame(animate);
-        updateParticles();
-        
-        // Use composer.render() instead of renderer.render() to apply post-processing effects
-        if (composer) {
-            composer.render();
-        } else {
-            renderer.render(scene, camera);
+    // --- 更新ロジック ---
+    function updDirLPos() {
+        dirL.position.set(getVal('light-x'), getVal('light-y'), getVal('light-z'));
+    }
+
+    function updMeshT() {
+        if(meshes.main) {
+            meshes.main.rotation.y = getVal('img-rotY') * (Math.PI / 180);
+            meshes.main.position.x = getVal('img-x-off');
+            meshes.main.position.z = getVal('z-off');
+            meshes.main.scale.setScalar(getVal('main-scale'));
+        }
+        if(meshes.back) {
+            meshes.back.position.x = getVal('bg-x');
+            meshes.back.position.z = getVal('back-z-off');
+            meshes.back.scale.setScalar(getVal('bg-scale'));
+        }
+        if(meshes.frontLeft) {
+            meshes.frontLeft.position.x = getVal('fl-x');
+            meshes.frontLeft.position.z = getVal('fl-z');
+            meshes.frontLeft.scale.setScalar(getVal('fl-scale'));
+        }
+        if(meshes.frontRight) {
+            meshes.frontRight.position.x = getVal('fr-x');
+            meshes.frontRight.position.z = getVal('fr-z');
+            meshes.frontRight.scale.setScalar(getVal('fr-scale'));
         }
     }
 
-    window.onload = init;
+    function updPost() {
+        const sat = getVal('post-saturation');
+        const cont = getVal('post-contrast');
+        const temp = getVal('post-temperature'); 
+        const canvas = document.querySelector('canvas');
+        if(canvas) canvas.style.filter = `saturate(${sat}) contrast(${cont})`;
+        const overlayColor = document.getElementById('effect-overlay-color');
+        if (temp > 0) { overlayColor.style.backgroundColor = '#ffaa00'; overlayColor.style.opacity = temp * 0.2; }
+        else { overlayColor.style.backgroundColor = '#00aaff'; overlayColor.style.opacity = Math.abs(temp) * 0.2; }
+    }
+
+    // 画像のロード
+    function loadIm(file, type) {
+        if(!file) return;
+        document.getElementById('loading-indicator').classList.remove('hidden');
+        
+        new THREE.TextureLoader().load(URL.createObjectURL(file), (tex) => {
+            document.getElementById('loading-indicator').classList.add('hidden');
+            const aspect = tex.image.width / tex.image.height;
+            const h = IMG_H;
+            const w = h * aspect;
+            const geo = new THREE.PlaneGeometry(w, h);
+            
+            const stdMat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, alphaTest: 0.01 });
+            const basMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, alphaTest: 0.01 });
+            
+            const isLit = document.getElementById('light-sw').checked;
+            const mesh = new THREE.Mesh(geo, isLit ? stdMat : basMat);
+            mesh.userData = { std: stdMat, bas: basMat, isDummy: false };
+
+            mesh.position.y = h/2 + FLOOR_Y;
+
+            if (meshes[type]) scn.remove(meshes[type]);
+            meshes[type] = mesh;
+
+            if(type === 'back') mesh.renderOrder = 0;
+            if(type === 'main') mesh.renderOrder = 2;
+            if(type === 'frontLeft' || type === 'frontRight') mesh.renderOrder = 3;
+
+            scn.add(mesh);
+            updMeshT();
+        });
+    }
+
+    // ライトのオン/オフによるマテリアルの切り替え
+    function updMatL(isLit) {
+        Object.values(meshes).forEach(m => {
+            if(m && !m.userData.isDummy) {
+                m.material = isLit ? m.userData.std : m.userData.bas;
+            }
+        });
+        dirL.visible = isLit; 
+    }
+
+    // --- プリセット (localStorageを使用) ---
+    function hdlPreset(slot, action) {
+        if (isAutoPilot) toggleAutoPilot(false); // プリセット操作時も自動再生を停止
+        const key = `yumeUltimate_slot_${slot}`;
+        if (action === 'save') {
+            const data = {
+                light: { x: getVal('light-x'), y: getVal('light-y'), z: getVal('light-z'), int: getVal('light-int'), col: document.getElementById('light-col').value },
+                cam: getCurrentCamState(), // カメラ状態を保存
+                main: { rot: getVal('img-rotY'), x: getVal('img-x-off'), z: getVal('z-off'), scale: getVal('main-scale') },
+                back: { x: getVal('bg-x'), z: getVal('back-z-off'), scale: getVal('bg-scale') },
+                fl: { x: getVal('fl-x'), z: getVal('fl-z'), scale: getVal('fl-scale') },
+                fr: { x: getVal('fr-x'), z: getVal('fr-z'), scale: getVal('fr-scale') },
+                env: { bg: document.getElementById('bg-col').value, floor: document.getElementById('floor-col').value, lightSw: document.getElementById('light-sw').checked, fogSw: document.getElementById('fog-sw').checked },
+                post: { sat: getVal('post-saturation'), cont: getVal('post-contrast'), temp: getVal('post-temperature') },
+                prt: { sw: document.getElementById('prt-sw').checked, num: getVal('prt-num'), spd: getVal('prt-spd'), size: getVal('prt-size') },
+                fog: { density: getVal('fog-density') } // fog設定を濃さ(density)に変更
+            };
+            localStorage.setItem(key, JSON.stringify(data));
+            console.log(`💾 Slot ${slot} に保存しました！`); 
+        } else {
+            const json = localStorage.getItem(key);
+            if(!json) return console.log('データがありません😢');
+            const data = JSON.parse(json);
+
+            // カメラ
+            if(data.cam) applyCamState(data.cam);
+
+            // ライトと環境
+            setVal('light-x', data.light.x); setVal('light-y', data.light.y); setVal('light-z', data.light.z); setVal('light-int', data.light.int);
+            document.getElementById('light-col').value = data.light.col;
+            document.getElementById('light-sw').checked = data.env.lightSw;
+            updDirLPos(); dirL.intensity = data.light.int; dirL.color.set(data.light.col);
+            updMatL(data.env.lightSw); 
+
+            // メッシュ位置・スケール
+            setVal('img-rotY', data.main.rot); setVal('img-x-off', data.main.x); setVal('z-off', data.main.z); setVal('main-scale', data.main.scale);
+            setVal('bg-x', data.back?.x||0); setVal('back-z-off', data.back?.z||-5); setVal('bg-scale', data.back?.scale||1);
+            setVal('fl-x', data.fl?.x||-2); setVal('fl-z', data.fl?.z||3); setVal('fl-scale', data.fl?.scale||1);
+            setVal('fr-x', data.fr?.x||2); setVal('fr-z', data.fr?.z||3); setVal('fr-scale', data.fr?.scale||1);
+            updMeshT();
+            
+            // 背景色・床色
+            document.getElementById('bg-col').value = data.env.bg; document.getElementById('floor-col').value = data.env.floor;
+            scn.background.set(data.env.bg); ambL.color.set(data.env.bg); floor.material.color.set(data.env.floor);
+
+            // --- Fog設定のロードと適用 (濃さスライダー) ---
+            if (data.fog && data.env) {
+                document.getElementById('fog-sw').checked = data.env.fogSw || false;
+                // densityがない場合のフォールバックを追加
+                setVal('fog-density', data.fog.density !== undefined ? data.fog.density : 50); 
+            } else {
+                 // プリセットにデータがない場合は、トグルをONにしてデフォルト値を設定
+                document.getElementById('fog-sw').checked = true;
+                setVal('fog-density', 50); // デフォルト値
+            }
+            updFog(); // ロードされた設定を反映
+
+            // フィルター
+            setVal('post-saturation', data.post.sat); setVal('post-contrast', data.post.cont); setVal('post-temperature', data.post.temp);
+            updPost();
+            
+            // パーティクル
+            if(data.prt) {
+                document.getElementById('prt-sw').checked = data.prt.sw;
+                setVal('prt-num', data.prt.num);
+                setVal('prt-spd', data.prt.spd);
+                setVal('prt-size', data.prt.size);
+            }
+            console.log(`💿 Slot ${slot} をロードしました！`);
+        }
+    }
+
+    // --- カメラ制御 ---
+    function updCamPos() {
+        // prevM.y の範囲を制限 (0.01 < y < Math.PI - 0.01)
+        const theta = prevM.x;
+        const phi = Math.max(0.01, Math.min(Math.PI - 0.01, prevM.y));
+        
+        // 独自のカメラ回転オフセット
+        const offsetTheta = theta - Math.PI / 2;
+
+        cam.position.x = target.x + camDist * Math.sin(phi) * Math.cos(offsetTheta);
+        cam.position.y = target.y + camDist * Math.cos(phi);
+        cam.position.z = target.z + camDist * Math.sin(phi) * Math.sin(offsetTheta);
+        cam.lookAt(target);
+    }
+    
+    // 手動操作はアニメーションを停止させる
+    function onMouseDown(e) { 
+        if (isAutoPilot) toggleAutoPilot(false);
+        isAnimatingCamera = false;
+        isDrag = true; 
+        prevM.cX = e.clientX; prevM.cY = e.clientY; 
+    }
+    
+    function onMouseMove(e) {
+        if(!isDrag) return;
+        
+        // 手動操作が始まったらアニメーションを停止
+        isAnimatingCamera = false;
+
+        const dx = e.clientX - prevM.cX;
+        const dy = e.clientY - prevM.cY;
+        prevM.cX = e.clientX; prevM.cY = e.clientY;
+        
+        if(isPan) {
+            const dir = new THREE.Vector3(); cam.getWorldDirection(dir);
+            const right = new THREE.Vector3().crossVectors(dir, cam.up);
+            const move = right.multiplyScalar(-dx * panSpd * camDist).add(cam.up.clone().multiplyScalar(dy * panSpd * camDist));
+            target.add(move);
+        } else {
+            prevM.x -= dx * rotSpd;
+            prevM.y += dy * rotSpd;
+        }
+        updCamPos();
+    }
+    function onMouseUp() { isDrag = false; }
+    function onMouseWheel(e) { 
+        if (isAutoPilot) toggleAutoPilot(false);
+        isAnimatingCamera = false;
+        camDist += e.deltaY * 0.005 * camDist; 
+        camDist = Math.max(1, Math.min(50, camDist));
+        updCamPos();
+    }
+    
+    function onTouchStart(e) {
+        if (isAutoPilot) toggleAutoPilot(false);
+        isAnimatingCamera = false;
+
+        if(e.touches.length === 1) { 
+            isDrag=true; 
+            prevM.cX=e.touches[0].clientX; prevM.cY=e.touches[0].clientY; 
+        }
+        else if(e.touches.length === 2) { 
+            e.preventDefault(); 
+            isDrag=false; 
+            lastPinchDist = Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY); 
+            lastMidPoint.x = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+            lastMidPoint.y = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+        }
+    }
+
+    function onTouchMove(e) {
+        e.preventDefault();
+        
+        if(e.touches.length === 1 && isDrag) {
+            const dx = e.touches[0].clientX - prevM.cX;
+            const dy = e.touches[0].clientY - prevM.cY;
+            prevM.x -= dx * rotSpd * 2;
+            prevM.y += dy * rotSpd * 2;
+            prevM.cX = e.touches[0].clientX; prevM.cY = e.touches[0].clientY;
+            updCamPos();
+        } else if(e.touches.length === 2) {
+            const dist = Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
+            camDist -= (dist - lastPinchDist) * 0.05;
+            lastPinchDist = dist;
+            
+            const currentMidPointX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+            const currentMidPointY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+            
+            const dx = currentMidPointX - lastMidPoint.x; 
+            const dy = currentMidPointY - lastMidPoint.y; 
+
+            const dir = new THREE.Vector3(); cam.getWorldDirection(dir);
+            const right = new THREE.Vector3().crossVectors(dir, cam.up);
+
+            const move = right.clone().multiplyScalar(dx * panSpd * camDist)
+                                    .add(cam.up.clone().multiplyScalar(-dy * panSpd * camDist));
+            target.add(move);
+            
+            lastMidPoint.x = currentMidPointX;
+            lastMidPoint.y = currentMidPointY;
+            
+            updCamPos();
+        }
+    }
+    function onTouchEnd() { isDrag=false; }
+    
+    function onWindowResize() {
+        const c = document.getElementById('canvas-container');
+        cam.aspect = c.clientWidth / c.clientHeight;
+        cam.updateProjectionMatrix();
+        rnd.setSize(c.clientWidth, c.clientHeight);
+    }
+
+    function animate() { 
+        requestAnimationFrame(animate); 
+        updateCameraAnimation(); // カメラアニメーションの更新
+        updPrt();
+        rnd.render(scn, cam); 
+    }
+    
+    window.onload = () => { init(); };
 </script>
 </body>
 </html>
